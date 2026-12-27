@@ -6,6 +6,7 @@ import '../services/print_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/restaurant_logo.dart';
+import 'user_guide_screen.dart';
 
 class AdminSettingsScreen extends StatefulWidget {
   final AppState state;
@@ -148,6 +149,36 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // 0. Full User Guide Button
+        Card(
+          color: AppTheme.primary.withValues(alpha: 0.08),
+          margin: const EdgeInsets.only(bottom: 14),
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: AppTheme.primary,
+              child: Icon(Icons.menu_book_rounded, color: Colors.white),
+            ),
+            title: Text(
+              isAr
+                  ? 'دليل استخدام البرنامج الكامل'
+                  : 'Complete User Guide & Manual',
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold, color: AppTheme.primaryDark),
+            ),
+            subtitle: Text(
+              isAr
+                  ? 'اضغط هنا لشرح كل زرار واختيار في RestoZone بالتفصيل'
+                  : 'Tap to view detailed instructions for every button & feature',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: const Icon(Icons.arrow_forward_ios,
+                size: 16, color: AppTheme.primary),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const UserGuideScreen()),
+            ),
+          ),
+        ),
+
         // 1. Users & Permissions Management
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

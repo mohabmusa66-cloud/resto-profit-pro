@@ -157,12 +157,102 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
+                    const SizedBox(height: 16),
+                    TextButton.icon(
+                      onPressed: () => _showCopyrightDialog(context),
+                      icon: const Icon(Icons.copyright_rounded,
+                          size: 17, color: AppTheme.secondary),
+                      label: const Text(
+                        'Copyright © 2026 Mohab Musa',
+                        style: TextStyle(
+                          color: AppTheme.secondary,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  void _showCopyrightDialog(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.verified_user_rounded, color: AppTheme.primary),
+              SizedBox(width: 8),
+              Text(
+                'Copyright & Software Info',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'RestoZone — Restaurant Costing, POS, P&L & HR Suite',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                    color: AppTheme.primaryDark,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _infoRow('Creator & Owner:', 'Mohab Musa'),
+                _infoRow('Copyright:', '© 2026 Mohab Musa. All Rights Reserved.'),
+                _infoRow('Version:', 'v1.5.0 (Build 105)'),
+                _infoRow('Last Update:', 'December 27, 2026'),
+                _infoRow('Build Timestamp:', '2026-12-27 11:05 UTC'),
+                _infoRow('Platform:', 'Android (Flutter / Material 3)'),
+                const Divider(height: 20),
+                Text(
+                  'This software and all its source code, UI designs, P&L financial engine, POS workflows, and HR modules are the exclusive intellectual property of Mohab Musa. Unauthorized copying, distribution, or modification is prohibited.',
+                  style: TextStyle(fontSize: 11.5, color: Colors.grey.shade700),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$label ',
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ],
       ),
     );
   }
