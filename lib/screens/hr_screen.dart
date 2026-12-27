@@ -4,6 +4,7 @@ import '../services/pnl_engine.dart';
 import '../services/print_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/restaurant_logo.dart';
 
 class HrScreen extends StatefulWidget {
   final AppState state;
@@ -214,13 +215,19 @@ class _PayrollTab extends StatelessWidget {
                     ),
                     const Divider(),
                     Wrap(
-                      spacing: 10,
+                      spacing: 8,
                       runSpacing: 4,
                       children: [
                         _MiniChip(
                             label: isAr ? 'أساسي' : 'Base',
                             value: PnLEngine.formatMoney(s.baseSalary, c),
                             color: Colors.blueGrey),
+                        if (s.housingAllowance > 0)
+                          _MiniChip(
+                              label: isAr ? 'بدل سكن' : 'Housing',
+                              value:
+                                  '+${PnLEngine.formatMoney(s.housingAllowance, c)}',
+                              color: Colors.teal),
                         _MiniChip(
                             label: isAr ? 'حوافز' : 'Bonus',
                             value: '+${PnLEngine.formatMoney(s.totalBonuses, c)}',
@@ -235,6 +242,12 @@ class _PayrollTab extends StatelessWidget {
                             value:
                                 '-${PnLEngine.formatMoney(s.totalDeductions, c)}',
                             color: AppTheme.lossRed),
+                        if (s.totalPenalties > 0)
+                          _MiniChip(
+                              label: isAr ? 'جزاءات' : 'Penalties',
+                              value:
+                                  '-${PnLEngine.formatMoney(s.totalPenalties, c)}',
+                              color: Colors.red.shade900),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -289,27 +302,45 @@ class _PayrollTab extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              border: Border.all(color: AppTheme.primary, width: 1.5),
-              borderRadius: BorderRadius.circular(12),
-              color: Colors.teal.shade50.withValues(alpha: 0.35),
+              border: Border.all(color: AppTheme.primary, width: 2),
+              borderRadius: BorderRadius.circular(14),
+              gradient: LinearGradient(
+                colors: [Colors.white, Colors.teal.shade50.withValues(alpha: 0.45)],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  state.settings.restaurantName,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                      color: AppTheme.primary),
+                Row(
+                  children: [
+                    RestaurantLogoWidget(
+                      logoBase64: state.settings.logoBase64,
+                      size: 42,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            state.settings.restaurantName,
+                            style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                                color: AppTheme.primaryDark),
+                          ),
+                          Text(
+                            '${isAr ? 'شيك راتب شهر:' : 'Salary Check:'} $monthLabel',
+                            style: const TextStyle(fontSize: 11),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                Text(
-                  '${isAr ? 'عن شهر:' : 'Month:'} $monthLabel',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 12),
-                ),
-                const Divider(),
+                const Divider(color: AppTheme.accent),
                 Text('${isAr ? 'الموظف:' : 'Name:'} ${s.employee.name}',
                     style: const TextStyle(fontWeight: FontWeight.bold)),
                 Text('${s.employee.jobTitle} (${s.employee.code})',
@@ -321,12 +352,24 @@ class _PayrollTab extends StatelessWidget {
                 const Divider(),
                 _checkRow(isAr ? 'الراتب الأساسي:' : 'Base Salary:',
                     PnLEngine.formatMoney(s.baseSalary, c)),
-                _checkRow(isAr ? 'الحوافز:' : 'Bonuses:',
+                _checkRow(isAr ? 'بدل السكن:' : 'Housing Allowance:',
+                    '+ ${PnLEngine.formatMoney(s.housingAllowance, c)}'),
+                _checkRow(isAr ? 'بدلات أخرى / انتقالات:' : 'Other Allowances:',
+                    '+ ${PnLEngine.formatMoney(s.transportAllowance, c)}'),
+                _checkRow(isAr ? 'الحوافز والإضافي:' : 'Bonuses:',
                     '+ ${PnLEngine.formatMoney(s.totalBonuses, c)}'),
+                ...s.customItems.where((i) => i.isAddition).map((i) => _checkRow(
+                    '${i.title}:', '+ ${PnLEngine.formatMoney(i.amount, c)}')),
+                const Divider(),
                 _checkRow(isAr ? 'المسحوبات / السلف:' : 'Withdrawals:',
                     '- ${PnLEngine.formatMoney(s.totalWithdrawals, c)}'),
                 _checkRow(isAr ? 'الخصومات:' : 'Deductions:',
                     '- ${PnLEngine.formatMoney(s.totalDeductions, c)}'),
+                _checkRow(isAr ? 'الجزاءات:' : 'Penalties:',
+                    '- ${PnLEngine.formatMoney(s.totalPenalties, c)}'),
+                ...s.customItems.where((i) => !i.isAddition).map((i) =>
+                    _checkRow('${i.title}:',
+                        '- ${PnLEngine.formatMoney(i.amount, c)}')),
                 const Divider(),
                 _checkRow(isAr ? 'صافي المستحق:' : 'Net Due:',
                     PnLEngine.formatMoney(s.netSalary, c),
@@ -346,9 +389,13 @@ class _PayrollTab extends StatelessWidget {
               await PrintService.printSalaryCheck(
                 employee: s.employee,
                 baseSalary: s.baseSalary,
+                housingAllowance: s.housingAllowance,
+                transportAllowance: s.transportAllowance,
                 totalBonuses: s.totalBonuses,
                 totalWithdrawals: s.totalWithdrawals,
                 totalDeductions: s.totalDeductions,
+                totalPenalties: s.totalPenalties,
+                customItems: s.customItems,
                 netSalary: s.netSalary,
                 presentDays: s.presentDays,
                 lateDays: s.lateDays,
@@ -396,6 +443,10 @@ class _PayrollTab extends StatelessWidget {
         TextEditingController(text: existing?.department ?? 'مطبخ كشري');
     final salaryCtrl = TextEditingController(
         text: existing != null ? existing.baseSalary.toString() : '');
+    final housingCtrl = TextEditingController(
+        text: existing != null ? existing.housingAllowance.toString() : '0');
+    final transportCtrl = TextEditingController(
+        text: existing != null ? existing.transportAllowance.toString() : '0');
     final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
 
     showDialog(
@@ -483,6 +534,28 @@ class _PayrollTab extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: housingCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                          labelText: isAr ? 'بدل سكن' : 'Housing'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: transportCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                          labelText: isAr ? 'بدلات أخرى' : 'Allowances'),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -503,6 +576,8 @@ class _PayrollTab extends StatelessWidget {
                   jobTitle: jobCtrl.text.trim(),
                   department: deptCtrl.text.trim(),
                   baseSalary: double.tryParse(salaryCtrl.text) ?? 0,
+                  housingAllowance: double.tryParse(housingCtrl.text) ?? 0,
+                  transportAllowance: double.tryParse(transportCtrl.text) ?? 0,
                   phone: phoneCtrl.text.trim(),
                 ),
               );
@@ -660,7 +735,9 @@ class _TransactionsTab extends StatelessWidget {
       case HrTxType.withdrawal:
         return isAr ? 'مسحوبات / سلفة' : 'Withdrawal';
       case HrTxType.deduction:
-        return isAr ? 'خصم / جزاء' : 'Deduction';
+        return isAr ? 'خصم' : 'Deduction';
+      case HrTxType.penalty:
+        return isAr ? 'جزاءات' : 'Penalty';
       case HrTxType.bonus:
         return isAr ? 'حافز / إضافي' : 'Bonus';
     }

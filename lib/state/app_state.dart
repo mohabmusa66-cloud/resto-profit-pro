@@ -6,9 +6,13 @@ import '../services/storage_service.dart';
 class EmployeePayrollSummary {
   final Employee employee;
   final double baseSalary;
+  final double housingAllowance;
+  final double transportAllowance;
   final double totalBonuses;
   final double totalWithdrawals;
   final double totalDeductions;
+  final double totalPenalties;
+  final List<CustomSalaryItem> customItems;
   final double netSalary;
   final int presentDays;
   final int lateDays;
@@ -17,9 +21,13 @@ class EmployeePayrollSummary {
   EmployeePayrollSummary({
     required this.employee,
     required this.baseSalary,
+    required this.housingAllowance,
+    required this.transportAllowance,
     required this.totalBonuses,
     required this.totalWithdrawals,
     required this.totalDeductions,
+    required this.totalPenalties,
+    required this.customItems,
     required this.netSalary,
     required this.presentDays,
     required this.lateDays,
@@ -413,6 +421,7 @@ class AppState extends ChangeNotifier {
     double bonuses = 0;
     double withdrawals = 0;
     double deductions = 0;
+    double penalties = 0;
     for (final t in monthTx) {
       switch (t.type) {
         case HrTxType.bonus:
@@ -424,6 +433,19 @@ class AppState extends ChangeNotifier {
         case HrTxType.deduction:
           deductions += t.amount;
           break;
+        case HrTxType.penalty:
+          penalties += t.amount;
+          break;
+      }
+    }
+
+    double customAdd = 0;
+    double customSub = 0;
+    for (final item in settings.customSalaryItems) {
+      if (item.isAddition) {
+        customAdd += item.amount;
+      } else {
+        customSub += item.amount;
       }
     }
 
@@ -440,15 +462,27 @@ class AppState extends ChangeNotifier {
       if (a.status == AttendanceStatus.absent) absent++;
     }
 
-    final net = (emp.baseSalary + bonuses - withdrawals - deductions)
+    final net = (emp.baseSalary +
+            emp.housingAllowance +
+            emp.transportAllowance +
+            bonuses +
+            customAdd -
+            withdrawals -
+            deductions -
+            penalties -
+            customSub)
         .clamp(0.0, double.infinity);
 
     return EmployeePayrollSummary(
       employee: emp,
       baseSalary: emp.baseSalary,
+      housingAllowance: emp.housingAllowance,
+      transportAllowance: emp.transportAllowance,
       totalBonuses: bonuses,
       totalWithdrawals: withdrawals,
       totalDeductions: deductions,
+      totalPenalties: penalties,
+      customItems: settings.customSalaryItems,
       netSalary: net,
       presentDays: present,
       lateDays: late,
@@ -468,7 +502,12 @@ class AppState extends ChangeNotifier {
 
     for (final emp in employees.where((e) => e.isActive)) {
       final p = calculatePayroll(emp, now.year, now.month);
-      final grossEarned = (p.baseSalary + p.totalBonuses - p.totalDeductions)
+      final grossEarned = (p.baseSalary +
+              p.housingAllowance +
+              p.transportAllowance +
+              p.totalBonuses -
+              p.totalDeductions -
+              p.totalPenalties)
           .clamp(0.0, double.infinity);
       if (emp.department.contains('مطبخ') || emp.department.contains('حلواني')) {
         kitchenTotal += grossEarned;

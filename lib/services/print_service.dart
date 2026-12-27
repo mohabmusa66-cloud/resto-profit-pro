@@ -267,9 +267,13 @@ class PrintService {
   static Future<void> printSalaryCheck({
     required Employee employee,
     required double baseSalary,
+    double housingAllowance = 0,
+    double transportAllowance = 0,
     required double totalBonuses,
     required double totalWithdrawals,
     required double totalDeductions,
+    double totalPenalties = 0,
+    List<CustomSalaryItem> customItems = const [],
     required double netSalary,
     required int presentDays,
     required int lateDays,
@@ -282,6 +286,25 @@ class PrintService {
     final c = settings.currencySymbol;
     final now = DateTime.now();
 
+    pw.MemoryImage? logoImg;
+    if (settings.logoBase64 != null && settings.logoBase64!.isNotEmpty) {
+      try {
+        logoImg = pw.MemoryImage(base64Decode(settings.logoBase64!));
+      } catch (_) {}
+    }
+
+    final customAdds = customItems.where((e) => e.isAddition).toList();
+    final customSubs = customItems.where((e) => !e.isAddition).toList();
+    final totalEarnings = baseSalary +
+        housingAllowance +
+        transportAllowance +
+        totalBonuses +
+        customAdds.fold(0.0, (s, e) => s + e.amount);
+    final totalAllDeductions = totalWithdrawals +
+        totalDeductions +
+        totalPenalties +
+        customSubs.fold(0.0, (s, e) => s + e.amount);
+
     doc.addPage(
       pw.Page(
         pageFormat: PdfPageFormat.a4,
@@ -292,28 +315,61 @@ class PrintService {
           return pw.Container(
             padding: const pw.EdgeInsets.all(20),
             decoration: pw.BoxDecoration(
-              border: pw.Border.all(color: PdfColors.teal800, width: 2),
-              borderRadius: pw.BorderRadius.circular(10),
+              border: pw.Border.all(color: PdfColors.teal900, width: 2.2),
+              borderRadius: pw.BorderRadius.circular(12),
             ),
             child: pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: [
-                // Header
+                // Header with Restaurant Logo & Name
                 pw.Row(
                   mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                   children: [
-                    pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    pw.Row(
                       children: [
-                        pw.Text(
-                          settings.restaurantName,
-                          style: pw.TextStyle(
-                              fontSize: 20,
-                              fontWeight: pw.FontWeight.bold,
-                              color: PdfColors.teal800),
+                        if (logoImg != null) ...[
+                          pw.ClipOval(
+                            child: pw.Image(logoImg, width: 48, height: 48),
+                          ),
+                          pw.SizedBox(width: 10),
+                        ] else ...[
+                          pw.Container(
+                            width: 44,
+                            height: 44,
+                            decoration: pw.BoxDecoration(
+                              color: PdfColors.teal800,
+                              shape: pw.BoxShape.circle,
+                              border: pw.Border.all(
+                                  color: PdfColors.amber600, width: 1.5),
+                            ),
+                            child: pw.Center(
+                              child: pw.Text(
+                                'R',
+                                style: pw.TextStyle(
+                                    color: PdfColors.white,
+                                    fontSize: 18,
+                                    fontWeight: pw.FontWeight.bold),
+                              ),
+                            ),
+                          ),
+                          pw.SizedBox(width: 10),
+                        ],
+                        pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              settings.restaurantName,
+                              style: pw.TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: pw.FontWeight.bold,
+                                  color: PdfColors.teal900),
+                            ),
+                            pw.Text(
+                                'شيك صرف راتب ومستحقات موظف (Official Salary Check)',
+                                style: const pw.TextStyle(
+                                    fontSize: 11, color: PdfColors.grey700)),
+                          ],
                         ),
-                        pw.Text('إيصال / شيك صرف راتب موظف (Salary Check)',
-                            style: const pw.TextStyle(fontSize: 12)),
                       ],
                     ),
                     pw.Container(
@@ -331,15 +387,18 @@ class PrintService {
                                   fontSize: 11,
                                   fontWeight: pw.FontWeight.bold)),
                           pw.Text(
-                              'تاريخ الإصدار: ${now.day}/${now.month}/${now.year}',
+                              'التاريخ: ${now.day}/${now.month}/${now.year}',
                               style: const pw.TextStyle(fontSize: 10)),
+                          pw.Text(
+                              'رقم الشيك: #CHK-${employee.code}-${now.month}',
+                              style: const pw.TextStyle(fontSize: 9)),
                         ],
                       ),
                     ),
                   ],
                 ),
-                pw.SizedBox(height: 14),
-                pw.Divider(color: PdfColors.teal700, thickness: 1.5),
+                pw.SizedBox(height: 12),
+                pw.Divider(color: PdfColors.amber600, thickness: 1.5),
                 pw.SizedBox(height: 10),
 
                 // Employee Info Box
@@ -403,22 +462,38 @@ class PrintService {
                         child: pw.Column(
                           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                           children: [
-                            pw.Text('المستحقات (Earnings)',
+                            pw.Text('المستحقات والبدلات (Earnings)',
                                 style: pw.TextStyle(
                                     fontSize: 12,
                                     fontWeight: pw.FontWeight.bold,
                                     color: PdfColors.green800)),
                             pw.Divider(),
                             _pdfRow('الراتب الأساسي:',
-                                PnLEngine.formatMoney(baseSalary, c), 11),
-                            pw.SizedBox(height: 4),
+                                PnLEngine.formatMoney(baseSalary, c), 10.5),
+                            pw.SizedBox(height: 3),
+                            _pdfRow(
+                                'بدل السكن:',
+                                PnLEngine.formatMoney(housingAllowance, c),
+                                10.5),
+                            pw.SizedBox(height: 3),
+                            _pdfRow(
+                                'بدلات أخرى / انتقالات:',
+                                PnLEngine.formatMoney(transportAllowance, c),
+                                10.5),
+                            pw.SizedBox(height: 3),
                             _pdfRow('الحوافز والإضافي:',
-                                PnLEngine.formatMoney(totalBonuses, c), 11),
+                                PnLEngine.formatMoney(totalBonuses, c), 10.5),
+                            ...customAdds.map((item) => pw.Padding(
+                                  padding: const pw.EdgeInsets.only(top: 3),
+                                  child: _pdfRow(
+                                      '${item.title}:',
+                                      PnLEngine.formatMoney(item.amount, c),
+                                      10.5),
+                                )),
                             pw.Divider(),
                             _pdfRow(
                                 'إجمالي المستحقات:',
-                                PnLEngine.formatMoney(
-                                    baseSalary + totalBonuses, c),
+                                PnLEngine.formatMoney(totalEarnings, c),
                                 11,
                                 bold: true),
                           ],
@@ -436,7 +511,7 @@ class PrintService {
                         child: pw.Column(
                           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                           children: [
-                            pw.Text('الاستقطاعات (Deductions)',
+                            pw.Text('الاستقطاعات والجزاءات (Deductions)',
                                 style: pw.TextStyle(
                                     fontSize: 12,
                                     fontWeight: pw.FontWeight.bold,
@@ -445,17 +520,28 @@ class PrintService {
                             _pdfRow(
                                 'المسحوبات / السلف:',
                                 PnLEngine.formatMoney(totalWithdrawals, c),
-                                11),
-                            pw.SizedBox(height: 4),
+                                10.5),
+                            pw.SizedBox(height: 3),
                             _pdfRow(
-                                'الخصومات والجزاءات:',
+                                'الخصومات:',
                                 PnLEngine.formatMoney(totalDeductions, c),
-                                11),
+                                10.5),
+                            pw.SizedBox(height: 3),
+                            _pdfRow(
+                                'الجزاءات:',
+                                PnLEngine.formatMoney(totalPenalties, c),
+                                10.5),
+                            ...customSubs.map((item) => pw.Padding(
+                                  padding: const pw.EdgeInsets.only(top: 3),
+                                  child: _pdfRow(
+                                      '${item.title}:',
+                                      PnLEngine.formatMoney(item.amount, c),
+                                      10.5),
+                                )),
                             pw.Divider(),
                             _pdfRow(
                                 'إجمالي الاستقطاعات:',
-                                PnLEngine.formatMoney(
-                                    totalWithdrawals + totalDeductions, c),
+                                PnLEngine.formatMoney(totalAllDeductions, c),
                                 11,
                                 bold: true),
                           ],

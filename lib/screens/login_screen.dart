@@ -23,12 +23,6 @@ class _LoginScreenState extends State<LoginScreen> {
     });
   }
 
-  void _quickLogin(String u, String p) {
-    _userCtrl.text = u;
-    _passCtrl.text = p;
-    _submit();
-  }
-
   @override
   void dispose() {
     _userCtrl.dispose();
@@ -158,61 +152,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                 style: const TextStyle(
                                     fontSize: 16, fontWeight: FontWeight.bold),
                               ),
-                            ),
-                            const SizedBox(height: 18),
-                            const Divider(),
-                            const SizedBox(height: 8),
-                            Text(
-                              isAr
-                                  ? 'دخول سريع للتجربة:'
-                                  : 'Quick Demo Login:',
-                              style: TextStyle(
-                                  color: Colors.grey.shade600, fontSize: 12),
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 10),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () =>
-                                        _quickLogin('admin', '123'),
-                                    icon: const Icon(
-                                        Icons.admin_panel_settings,
-                                        size: 16),
-                                    label: Text(isAr ? 'أدمن' : 'Admin',
-                                        style: const TextStyle(fontSize: 12)),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => _quickLogin('user', '123'),
-                                    icon: const Icon(Icons.point_of_sale,
-                                        size: 16),
-                                    label: Text(isAr ? 'كاشير' : 'POS',
-                                        style: const TextStyle(fontSize: 12)),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                Expanded(
-                                  child: OutlinedButton.icon(
-                                    onPressed: () => _quickLogin('hr', '123'),
-                                    icon: const Icon(Icons.badge, size: 16),
-                                    label: Text(isAr ? 'اتش ار' : 'HR',
-                                        style: const TextStyle(fontSize: 12)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              isAr
-                                  ? 'كلمة المرور الافتراضية للحسابات (admin / user / hr): 123'
-                                  : 'Default password for all (admin / user / hr): 123',
-                              style: TextStyle(
-                                  color: Colors.grey.shade500, fontSize: 11),
-                              textAlign: TextAlign.center,
                             ),
                           ],
                         ),

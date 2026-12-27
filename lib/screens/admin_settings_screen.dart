@@ -533,6 +533,69 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         ),
         const SizedBox(height: 16),
 
+        // 4. Custom Salary Check Items (بنود مخصصة لشيك الراتب)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                isAr
+                    ? 'بنود إضافية لشيك الراتب (HR)'
+                    : 'Custom Salary Check Items',
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () => _showAddCustomSalaryItemDialog(context),
+              icon: const Icon(Icons.add_circle_outline),
+              label: Text(isAr ? 'إضافة بند' : 'Add Item'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        if (s.customSalaryItems.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Text(
+                isAr
+                    ? 'لا توجد بنود مخصصة حالياً. يمكنك إضافة أي بند (مثل: بدل وجبة، تأمينات، بدل مواصلات) ليظهر تلقائياً في شيك الراتب.'
+                    : 'No custom items yet. Add items like Meal Allowance or Insurance to include on every salary check.',
+                style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
+              ),
+            ),
+          )
+        else
+          ...s.customSalaryItems.map((item) => Card(
+                margin: const EdgeInsets.only(bottom: 6),
+                child: ListTile(
+                  leading: Icon(
+                    item.isAddition ? Icons.add_circle : Icons.remove_circle,
+                    color: item.isAddition
+                        ? AppTheme.profitGreen
+                        : AppTheme.lossRed,
+                  ),
+                  title: Text(item.title,
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text(
+                    '${item.isAddition ? (isAr ? 'إضافة (+)' : 'Addition (+)') : (isAr ? 'خصم (-)' : 'Deduction (-)')} • ${item.amount} ${s.currencySymbol}',
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline,
+                        color: AppTheme.lossRed),
+                    onPressed: () {
+                      final updated = s.customSalaryItems
+                          .where((e) => e.id != item.id)
+                          .toList();
+                      widget.state
+                          .updateSettings(s.copyWith(customSalaryItems: updated));
+                    },
+                  ),
+                ),
+              )),
+        const SizedBox(height: 16),
+
         // Data Reset Tools
         Row(
           children: [
@@ -787,6 +850,79 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 Navigator.pop(ctx);
               },
               child: Text(isAr ? 'حفظ' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showAddCustomSalaryItemDialog(BuildContext context) {
+    final isAr = widget.state.isAr;
+    final titleCtrl = TextEditingController();
+    final amtCtrl = TextEditingController();
+    bool isAdd = true;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(isAr ? 'إضافة بند لشيك الراتب' : 'Add Salary Check Item'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: InputDecoration(
+                    labelText: isAr
+                        ? 'اسم البند (مثال: بدل وجبة / تأمينات)'
+                        : 'Item Title'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: amtCtrl,
+                keyboardType: TextInputType.number,
+                decoration:
+                    InputDecoration(labelText: isAr ? 'المبلغ' : 'Amount'),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  isAdd
+                      ? (isAr ? 'نوع البند: إضافة للراتب (+)' : 'Addition (+)')
+                      : (isAr ? 'نوع البند: خصم من الراتب (-)' : 'Deduction (-)'),
+                  style: const TextStyle(fontSize: 13),
+                ),
+                value: isAdd,
+                onChanged: (v) => setS(() => isAdd = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(isAr ? 'إلغاء' : 'Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final amt = double.tryParse(amtCtrl.text) ?? 0;
+                if (titleCtrl.text.trim().isEmpty || amt <= 0) return;
+                final s = widget.state.settings;
+                final updated = [
+                  ...s.customSalaryItems,
+                  CustomSalaryItem(
+                    id: 'csi_${DateTime.now().millisecondsSinceEpoch}',
+                    title: titleCtrl.text.trim(),
+                    amount: amt,
+                    isAddition: isAdd,
+                  ),
+                ];
+                widget.state
+                    .updateSettings(s.copyWith(customSalaryItems: updated));
+                Navigator.pop(ctx);
+              },
+              child: Text(isAr ? 'إضافة' : 'Add'),
             ),
           ],
         ),

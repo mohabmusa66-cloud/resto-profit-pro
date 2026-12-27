@@ -8,7 +8,7 @@ enum PaymentMethod { cash, card, wallet }
 
 enum AttendanceStatus { present, late, absent, halfDay }
 
-enum HrTxType { withdrawal, deduction, bonus }
+enum HrTxType { withdrawal, deduction, penalty, bonus }
 
 enum ExpenseCategory {
   cogsPurchase,
@@ -705,6 +705,8 @@ class Employee {
   final String jobTitle;
   final String department; // مطبخ كشري، حلواني، صالة وكاشير، دليفري، إدارة
   final double baseSalary;
+  final double housingAllowance; // بدل سكن
+  final double transportAllowance; // بدل انتقالات / بدلات أخرى
   final String phone;
   final bool isActive;
 
@@ -715,6 +717,8 @@ class Employee {
     required this.jobTitle,
     required this.department,
     required this.baseSalary,
+    this.housingAllowance = 0,
+    this.transportAllowance = 0,
     this.phone = '',
     this.isActive = true,
   });
@@ -725,6 +729,8 @@ class Employee {
     String? jobTitle,
     String? department,
     double? baseSalary,
+    double? housingAllowance,
+    double? transportAllowance,
     String? phone,
     bool? isActive,
   }) {
@@ -735,6 +741,8 @@ class Employee {
       jobTitle: jobTitle ?? this.jobTitle,
       department: department ?? this.department,
       baseSalary: baseSalary ?? this.baseSalary,
+      housingAllowance: housingAllowance ?? this.housingAllowance,
+      transportAllowance: transportAllowance ?? this.transportAllowance,
       phone: phone ?? this.phone,
       isActive: isActive ?? this.isActive,
     );
@@ -747,6 +755,8 @@ class Employee {
         'jobTitle': jobTitle,
         'department': department,
         'baseSalary': baseSalary,
+        'housingAllowance': housingAllowance,
+        'transportAllowance': transportAllowance,
         'phone': phone,
         'isActive': isActive,
       };
@@ -758,6 +768,10 @@ class Employee {
         jobTitle: json['jobTitle'] as String,
         department: json['department'] as String? ?? 'صالة وكاشير',
         baseSalary: (json['baseSalary'] as num).toDouble(),
+        housingAllowance:
+            (json['housingAllowance'] as num?)?.toDouble() ?? 0,
+        transportAllowance:
+            (json['transportAllowance'] as num?)?.toDouble() ?? 0,
         phone: json['phone'] as String? ?? '',
         isActive: json['isActive'] as bool? ?? true,
       );
@@ -916,6 +930,35 @@ class PrinterSettings {
   }
 }
 
+class CustomSalaryItem {
+  final String id;
+  final String title;
+  final double amount;
+  final bool isAddition; // true = إضافة/استحقاق (+), false = خصم/استقطاع (-)
+
+  const CustomSalaryItem({
+    required this.id,
+    required this.title,
+    required this.amount,
+    this.isAddition = true,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'amount': amount,
+        'isAddition': isAddition,
+      };
+
+  factory CustomSalaryItem.fromJson(Map<String, dynamic> json) =>
+      CustomSalaryItem(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        amount: (json['amount'] as num).toDouble(),
+        isAddition: json['isAddition'] as bool? ?? true,
+      );
+}
+
 class RestaurantSettings {
   final String restaurantName;
   final String currencySymbol;
@@ -929,6 +972,7 @@ class RestaurantSettings {
   final bool isArabic;
   final String? logoBase64;
   final PrinterSettings printer;
+  final List<CustomSalaryItem> customSalaryItems;
 
   RestaurantSettings({
     this.restaurantName = 'كشري وحلواني الأصالة',
@@ -943,6 +987,7 @@ class RestaurantSettings {
     this.isArabic = true,
     this.logoBase64,
     this.printer = const PrinterSettings(),
+    this.customSalaryItems = const [],
   });
 
   RestaurantSettings copyWith({
@@ -959,6 +1004,7 @@ class RestaurantSettings {
     String? logoBase64,
     bool clearLogo = false,
     PrinterSettings? printer,
+    List<CustomSalaryItem>? customSalaryItems,
   }) {
     return RestaurantSettings(
       restaurantName: restaurantName ?? this.restaurantName,
@@ -977,6 +1023,7 @@ class RestaurantSettings {
       isArabic: isArabic ?? this.isArabic,
       logoBase64: clearLogo ? null : (logoBase64 ?? this.logoBase64),
       printer: printer ?? this.printer,
+      customSalaryItems: customSalaryItems ?? this.customSalaryItems,
     );
   }
 
@@ -993,6 +1040,7 @@ class RestaurantSettings {
         'isArabic': isArabic,
         'logoBase64': logoBase64,
         'printer': printer.toJson(),
+        'customSalaryItems': customSalaryItems.map((e) => e.toJson()).toList(),
       };
 
   factory RestaurantSettings.fromJson(Map<String, dynamic> json) =>
@@ -1016,6 +1064,11 @@ class RestaurantSettings {
         logoBase64: json['logoBase64'] as String?,
         printer:
             PrinterSettings.fromJson(json['printer'] as Map<String, dynamic>?),
+        customSalaryItems: (json['customSalaryItems'] as List<dynamic>?)
+                ?.map((e) =>
+                    CustomSalaryItem.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            [],
       );
 
   static String encodeList(List<dynamic> list) =>
