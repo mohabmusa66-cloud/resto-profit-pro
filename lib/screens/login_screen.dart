@@ -62,26 +62,36 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    RestaurantLogoWidget(
-                      logoBase64: widget.state.settings.logoBase64,
-                      size: 82,
-                    ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 6),
                     Text(
                       widget.state.settings.restaurantName,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                      style: const TextStyle(
+                        fontFamily: 'serif',
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                        color: AppTheme.goldLight,
+                        shadows: [
+                          Shadow(
+                            color: Colors.black38,
+                            blurRadius: 8,
+                            offset: Offset(0, 2),
                           ),
+                        ],
+                      ),
                       textAlign: TextAlign.center,
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 10),
+                    RestaurantLogoWidget(
+                      logoBase64: widget.state.settings.logoBase64,
+                      size: 84,
+                    ),
+                    const SizedBox(height: 8),
                     Text(
                       isAr
-                          ? 'نظام حساب تكاليف المطاعم والأرباح والخسائر (P&L)'
-                          : 'Restaurant Costing & P&L Management',
-                      style: const TextStyle(color: Colors.white70, fontSize: 13),
+                          ? 'RestoZone — نظام إدارة المطاعم والأرباح والخسائر'
+                          : 'RestoZone — Restaurant Costing & P&L',
+                      style: const TextStyle(color: Colors.white70, fontSize: 12.5),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 24),

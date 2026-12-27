@@ -3,6 +3,7 @@ import '../models/app_models.dart';
 import '../services/pnl_engine.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/restaurant_logo.dart';
 
 class DashboardScreen extends StatelessWidget {
   final AppState state;
@@ -27,6 +28,31 @@ class DashboardScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // Elegant Restaurant Name Above Logo Banner
+        Center(
+          child: Column(
+            children: [
+              Text(
+                state.settings.restaurantName,
+                style: const TextStyle(
+                  fontFamily: 'serif',
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.0,
+                  color: AppTheme.primaryDark,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              RestaurantLogoWidget(
+                logoBase64: state.settings.logoBase64,
+                size: 56,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+
         // Period Filter
         _PeriodSelector(state: state),
         const SizedBox(height: 14),

@@ -6,6 +6,7 @@ import '../services/print_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/restaurant_logo.dart';
+import 'fingerprint_device_screen.dart';
 import 'user_guide_screen.dart';
 
 class AdminSettingsScreen extends StatefulWidget {
@@ -175,6 +176,38 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 size: 16, color: AppTheme.primary),
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => const UserGuideScreen()),
+            ),
+          ),
+        ),
+
+        // 0.5 Fingerprint Device Button (البصمة)
+        Card(
+          color: Colors.amber.shade50,
+          margin: const EdgeInsets.only(bottom: 14),
+          child: ListTile(
+            leading: const CircleAvatar(
+              backgroundColor: AppTheme.accent,
+              child: Icon(Icons.fingerprint, color: Colors.white),
+            ),
+            title: Text(
+              isAr
+                  ? 'جهاز البصمة والحضور (IP / ملف)'
+                  : 'Fingerprint Attendance Device',
+              style: const TextStyle(
+                  fontWeight: FontWeight.bold, color: AppTheme.secondary),
+            ),
+            subtitle: Text(
+              isAr
+                  ? 'ضبط IP البصمة للسحب التلقائي أو رفع ملف البصمة لحساب الرواتب'
+                  : 'Set device IP for auto-sync or upload attendance file',
+              style: const TextStyle(fontSize: 12),
+            ),
+            trailing: const Icon(Icons.arrow_forward_ios,
+                size: 16, color: AppTheme.accent),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => FingerprintDeviceScreen(state: widget.state),
+              ),
             ),
           ),
         ),

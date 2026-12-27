@@ -1038,6 +1038,9 @@ class RestaurantSettings {
   final String reportEmail;
   final String reportFrequency; // 'daily', 'weekly', 'monthly'
   final String cloudSyncUrl;
+  final String fingerprintIp;
+  final int fingerprintPort;
+  final bool autoSyncFingerprint;
 
   RestaurantSettings({
     this.restaurantName = 'كشري وحلواني الأصالة',
@@ -1056,6 +1059,9 @@ class RestaurantSettings {
     this.reportEmail = '',
     this.reportFrequency = 'daily',
     this.cloudSyncUrl = '',
+    this.fingerprintIp = '192.168.1.201',
+    this.fingerprintPort = 4370,
+    this.autoSyncFingerprint = true,
   });
 
   RestaurantSettings copyWith({
@@ -1076,6 +1082,9 @@ class RestaurantSettings {
     String? reportEmail,
     String? reportFrequency,
     String? cloudSyncUrl,
+    String? fingerprintIp,
+    int? fingerprintPort,
+    bool? autoSyncFingerprint,
   }) {
     return RestaurantSettings(
       restaurantName: restaurantName ?? this.restaurantName,
@@ -1098,6 +1107,9 @@ class RestaurantSettings {
       reportEmail: reportEmail ?? this.reportEmail,
       reportFrequency: reportFrequency ?? this.reportFrequency,
       cloudSyncUrl: cloudSyncUrl ?? this.cloudSyncUrl,
+      fingerprintIp: fingerprintIp ?? this.fingerprintIp,
+      fingerprintPort: fingerprintPort ?? this.fingerprintPort,
+      autoSyncFingerprint: autoSyncFingerprint ?? this.autoSyncFingerprint,
     );
   }
 
@@ -1118,6 +1130,9 @@ class RestaurantSettings {
         'reportEmail': reportEmail,
         'reportFrequency': reportFrequency,
         'cloudSyncUrl': cloudSyncUrl,
+        'fingerprintIp': fingerprintIp,
+        'fingerprintPort': fingerprintPort,
+        'autoSyncFingerprint': autoSyncFingerprint,
       };
 
   factory RestaurantSettings.fromJson(Map<String, dynamic> json) =>
@@ -1149,6 +1164,9 @@ class RestaurantSettings {
         reportEmail: json['reportEmail'] as String? ?? '',
         reportFrequency: json['reportFrequency'] as String? ?? 'daily',
         cloudSyncUrl: json['cloudSyncUrl'] as String? ?? '',
+        fingerprintIp: json['fingerprintIp'] as String? ?? '192.168.1.201',
+        fingerprintPort: json['fingerprintPort'] as int? ?? 4370,
+        autoSyncFingerprint: json['autoSyncFingerprint'] as bool? ?? true,
       );
 
   static String encodeList(List<dynamic> list) =>

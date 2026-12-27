@@ -527,6 +527,132 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Parses ZKTeco .dat/.txt (code\tYYYY-MM-DD HH:MM:SS) or CSV (code,YYYY-MM-DD,HH:MM,HH:MM)
+  Future<int> importFingerprintLogs(String rawContent) async {
+    final lines = rawContent
+        .split(RegExp(r'\r?\n'))
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+
+    final empByCode = {
+      for (final e in employees) e.code.trim().toLowerCase(): e
+    };
+
+    // Group punches by employeeId + date string
+    final Map<String, ({Employee emp, DateTime date, List<String> times})>
+        grouped = {};
+
+    for (final line in lines) {
+      if (line.toLowerCase().startsWith('code,') ||
+          line.toLowerCase().startsWith('emp')) {
+        continue;
+      }
+      final parts = line.contains('\t')
+          ? line.split('\t').map((e) => e.trim()).toList()
+          : line.split(',').map((e) => e.trim()).toList();
+      if (parts.length < 2) continue;
+
+      final code = parts[0].toLowerCase();
+      final emp = empByCode[code];
+      if (emp == null) continue;
+
+      DateTime? dt;
+      String checkIn = '09:00';
+      String checkOut = '17:00';
+
+      if (parts[1].contains(' ')) {
+        // format: YYYY-MM-DD HH:MM:SS
+        final dtParts = parts[1].split(' ');
+        dt = DateTime.tryParse(dtParts[0]);
+        if (dtParts.length > 1 && dtParts[1].length >= 5) {
+          checkIn = dtParts[1].substring(0, 5);
+        }
+      } else {
+        dt = DateTime.tryParse(parts[1]);
+        if (parts.length >= 3 && parts[2].isNotEmpty) checkIn = parts[2];
+        if (parts.length >= 4 && parts[3].isNotEmpty) checkOut = parts[3];
+      }
+
+      if (dt == null) continue;
+      final key = '${emp.id}_${dt.year}_${dt.month}_${dt.day}';
+      if (!grouped.containsKey(key)) {
+        grouped[key] = (emp: emp, date: dt, times: [checkIn]);
+        if (checkOut != '17:00' || parts.length >= 4) {
+          grouped[key]!.times.add(checkOut);
+        }
+      } else {
+        grouped[key]!.times.add(checkIn);
+      }
+    }
+
+    int count = 0;
+    for (final entry in grouped.values) {
+      entry.times.sort();
+      final firstIn = entry.times.first;
+      final lastOut = entry.times.length > 1 ? entry.times.last : '17:00';
+
+      // Mark late if checkIn > 09:15
+      final hm = firstIn.split(':');
+      final hour = int.tryParse(hm.isNotEmpty ? hm[0] : '9') ?? 9;
+      final min = int.tryParse(hm.length > 1 ? hm[1] : '0') ?? 0;
+      final isLate = (hour > 9) || (hour == 9 && min > 15);
+
+      await logAttendance(AttendanceRecord(
+        id: 'fp_${entry.emp.id}_${entry.date.year}_${entry.date.month}_${entry.date.day}',
+        employeeId: entry.emp.id,
+        date: entry.date,
+        status: isLate ? AttendanceStatus.late : AttendanceStatus.present,
+        checkInTime: firstIn,
+        checkOutTime: lastOut,
+        notes: 'بصمة آلية',
+      ));
+      count++;
+    }
+    return count;
+  }
+
+  Future<String> pullFingerprintFromNetwork() async {
+    final ip = settings.fingerprintIp.trim();
+    final port = settings.fingerprintPort;
+    if (ip.isEmpty) {
+      return isAr ? 'أدخل IP جهاز البصمة أولاً' : 'Enter Fingerprint IP first';
+    }
+    try {
+      // Try HTTP attendance endpoint first (e.g., ZKTeco / BioTime web bridge)
+      final uri = Uri.parse('http://$ip:$port/attlog');
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 4);
+      final req = await client.getUrl(uri);
+      final resp = await req.close();
+      final body = await resp.transform(utf8.decoder).join();
+      client.close();
+      if (resp.statusCode >= 200 && resp.statusCode < 300 && body.isNotEmpty) {
+        final imported = await importFingerprintLogs(body);
+        return isAr
+            ? 'تم سحب $imported سجل حضور من جهاز البصمة ($ip) بنجاح'
+            : 'Pulled $imported attendance logs from $ip';
+      }
+      return isAr
+          ? 'تم الاتصال بجهاز البصمة ($ip) لكن لم يتم العثور على سجلات جديدة'
+          : 'Connected to $ip but no new logs returned';
+    } catch (_) {
+      // Try raw TCP socket check on port (e.g., 4370)
+      try {
+        final socket = await Socket.connect(ip, port,
+            timeout: const Duration(seconds: 3));
+        socket.destroy();
+        return isAr
+            ? 'جهاز البصمة متصل على الشبكة ($ip:$port) — استخدم سحب الملف أو بوابة HTTP لمزامنة السجلات'
+            : 'Device reachable at $ip:$port — upload attlog file or enable HTTP bridge';
+      } catch (e) {
+        return isAr
+            ? 'تعذر الوصول لجهاز البصمة على ($ip:$port) — تأكد من نفس شبكة WiFi أو ارفع ملف البصمة يدوياً'
+            : 'Cannot reach $ip:$port — check WiFi or upload file manually';
+      }
+    }
+  }
+
   Future<void> addHrTransaction(HrTransaction tx) async {
     hrTransactions.insert(0, tx);
     await _storage.saveHrTransactions(hrTransactions);
