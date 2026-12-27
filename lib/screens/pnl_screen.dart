@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/app_models.dart';
 import '../services/pnl_engine.dart';
+import '../services/print_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
@@ -145,11 +146,71 @@ class PnLScreen extends StatelessWidget {
           selected: {state.selectedPeriod},
           onSelectionChanged: (s) => state.setPeriod(s.first),
         ),
+        const SizedBox(height: 10),
+
+        // Admin Print Reports (طباعة المنيو سيلز وطباعة سامري سيلز)
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.secondary,
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                ),
+                onPressed: () {
+                  final now = DateTime.now();
+                  final periodSales = state.sales
+                      .where((s) => PnLEngine.isInPeriod(
+                          s.date, state.selectedPeriod, now))
+                      .toList();
+                  PrintService.printMenuSalesReport(
+                    sales: periodSales,
+                    menuItems: state.menuItems,
+                    settings: state.settings,
+                    periodLabel: _periodName(state.selectedPeriod, isAr),
+                  );
+                },
+                icon: const Icon(Icons.restaurant_menu, size: 17),
+                label: Text(
+                  isAr ? 'طباعة المنيو سيلز' : 'Print Menu Sales',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.accent,
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                ),
+                onPressed: () {
+                  final now = DateTime.now();
+                  final periodSales = state.sales
+                      .where((s) => PnLEngine.isInPeriod(
+                          s.date, state.selectedPeriod, now))
+                      .toList();
+                  PrintService.printSummarySalesReport(
+                    pnl: pnl,
+                    sales: periodSales,
+                    settings: state.settings,
+                    periodLabel: _periodName(state.selectedPeriod, isAr),
+                  );
+                },
+                icon: const Icon(Icons.summarize, size: 17),
+                label: Text(
+                  isAr ? 'طباعة سامري سيلز' : 'Print Summary Sales',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+          ],
+        ),
         const SizedBox(height: 12),
 
-        // Quick Direct Cost Entry inside P&L (أجور، إيجار، كهرباء، مصاريف أخرى)
+        // Quick Direct Cost Entry inside P&L (أجور، إيجار، كهرباء، مياه، غاز، آجل، مصاريف أخرى)
         Card(
-          color: Colors.teal.shade50.withValues(alpha: 0.6),
+          color: Colors.teal.shade50.withValues(alpha: 0.7),
           margin: const EdgeInsets.only(bottom: 12),
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -158,7 +219,7 @@ class PnLScreen extends StatelessWidget {
               children: [
                 Text(
                   isAr
-                      ? 'إدخال سريع للتكاليف داخل الـ P&L:'
+                      ? 'إدخال سريع للتكاليف والمصاريف داخل الـ P&L:'
                       : 'Quick Cost Entry into P&L:',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, fontSize: 13),
@@ -190,11 +251,41 @@ class PnLScreen extends StatelessWidget {
                     ),
                     ActionChip(
                       avatar: const Icon(Icons.bolt, size: 16),
-                      label: Text(isAr ? '+ كهرباء ومياه وغاز' : '+ Utilities'),
+                      label: Text(isAr ? '+ كهرباء' : '+ Electricity'),
                       onPressed: () => _quickAddExpense(
                         context,
                         ExpenseCategory.utilities,
-                        isAr ? 'فاتورة كهرباء ومياه وغاز' : 'Utilities Bill',
+                        isAr ? 'فاتورة كهرباء' : 'Electricity Bill',
+                        false,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.water_drop, size: 16),
+                      label: Text(isAr ? '+ مياه' : '+ Water'),
+                      onPressed: () => _quickAddExpense(
+                        context,
+                        ExpenseCategory.water,
+                        isAr ? 'فاتورة مياه' : 'Water Bill',
+                        false,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.local_fire_department, size: 16),
+                      label: Text(isAr ? '+ غاز' : '+ Gas'),
+                      onPressed: () => _quickAddExpense(
+                        context,
+                        ExpenseCategory.gas,
+                        isAr ? 'فاتورة غاز' : 'Gas Bill',
+                        false,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.credit_score, size: 16),
+                      label: Text(isAr ? '+ آجل' : '+ Credit'),
+                      onPressed: () => _quickAddExpense(
+                        context,
+                        ExpenseCategory.creditPurchase,
+                        isAr ? 'مشتريات / فواتير آجل' : 'Credit / Deferred',
                         false,
                       ),
                     ),
@@ -344,8 +435,20 @@ class PnLScreen extends StatelessWidget {
               amount: PnLEngine.formatMoney(pnl.rent, c),
             ),
             _PnLRow(
-              label: isAr ? 'كهرباء ومياه وغاز' : 'Utilities',
+              label: isAr ? 'كهرباء' : 'Electricity',
               amount: PnLEngine.formatMoney(pnl.utilities, c),
+            ),
+            _PnLRow(
+              label: isAr ? 'مياه' : 'Water',
+              amount: PnLEngine.formatMoney(pnl.water, c),
+            ),
+            _PnLRow(
+              label: isAr ? 'غاز' : 'Gas',
+              amount: PnLEngine.formatMoney(pnl.gas, c),
+            ),
+            _PnLRow(
+              label: isAr ? 'آجل / مشتريات آجلة' : 'Credit / Deferred',
+              amount: PnLEngine.formatMoney(pnl.creditPurchases, c),
             ),
             _PnLRow(
               label: isAr ? 'التغليف والعلب' : 'Packaging',

@@ -12,11 +12,14 @@ enum HrTxType { withdrawal, deduction, bonus }
 
 enum ExpenseCategory {
   cogsPurchase,
+  creditPurchase, // آجل
   laborKitchen,
   laborService,
   laborManagement,
   rent,
-  utilities,
+  utilities, // كهرباء
+  water, // مياه
+  gas, // غاز
   packaging,
   marketing,
   maintenance,
@@ -924,6 +927,7 @@ class RestaurantSettings {
   final double targetFoodCostPercent;
   final double targetLaborCostPercent;
   final bool isArabic;
+  final String? logoBase64;
   final PrinterSettings printer;
 
   RestaurantSettings({
@@ -937,6 +941,7 @@ class RestaurantSettings {
     this.targetFoodCostPercent = 32.0,
     this.targetLaborCostPercent = 25.0,
     this.isArabic = true,
+    this.logoBase64,
     this.printer = const PrinterSettings(),
   });
 
@@ -951,6 +956,8 @@ class RestaurantSettings {
     double? targetFoodCostPercent,
     double? targetLaborCostPercent,
     bool? isArabic,
+    String? logoBase64,
+    bool clearLogo = false,
     PrinterSettings? printer,
   }) {
     return RestaurantSettings(
@@ -968,6 +975,7 @@ class RestaurantSettings {
       targetLaborCostPercent:
           targetLaborCostPercent ?? this.targetLaborCostPercent,
       isArabic: isArabic ?? this.isArabic,
+      logoBase64: clearLogo ? null : (logoBase64 ?? this.logoBase64),
       printer: printer ?? this.printer,
     );
   }
@@ -983,6 +991,7 @@ class RestaurantSettings {
         'targetFoodCostPercent': targetFoodCostPercent,
         'targetLaborCostPercent': targetLaborCostPercent,
         'isArabic': isArabic,
+        'logoBase64': logoBase64,
         'printer': printer.toJson(),
       };
 
@@ -1004,6 +1013,7 @@ class RestaurantSettings {
         targetLaborCostPercent:
             (json['targetLaborCostPercent'] as num?)?.toDouble() ?? 25.0,
         isArabic: json['isArabic'] as bool? ?? true,
+        logoBase64: json['logoBase64'] as String?,
         printer:
             PrinterSettings.fromJson(json['printer'] as Map<String, dynamic>?),
       );

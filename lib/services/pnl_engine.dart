@@ -31,7 +31,10 @@ class PnLSummary {
 
   // Operating Expenses (OPEX)
   final double rent;
-  final double utilities;
+  final double utilities; // كهرباء
+  final double water; // مياه
+  final double gas; // غاز
+  final double creditPurchases; // آجل
   final double packaging;
   final double marketing;
   final double maintenance;
@@ -87,6 +90,9 @@ class PnLSummary {
     required this.primeCostPercent,
     required this.rent,
     required this.utilities,
+    required this.water,
+    required this.gas,
+    required this.creditPurchases,
     required this.packaging,
     required this.marketing,
     required this.maintenance,
@@ -227,11 +233,14 @@ class PnLEngine {
         (salesExclVat - deliveryCommissions).clamp(0.0, double.infinity);
 
     double directPurchasesCogs = 0;
+    double creditPurchases = 0;
     double laborKitchen = 0;
     double laborService = 0;
     double laborManagement = 0;
     double rent = 0;
     double utilities = 0;
+    double water = 0;
+    double gas = 0;
     double packaging = 0;
     double marketing = 0;
     double maintenance = 0;
@@ -249,6 +258,9 @@ class PnLEngine {
         case ExpenseCategory.cogsPurchase:
           directPurchasesCogs += e.amount;
           break;
+        case ExpenseCategory.creditPurchase:
+          creditPurchases += e.amount;
+          break;
         case ExpenseCategory.laborKitchen:
           laborKitchen += e.amount;
           break;
@@ -264,6 +276,12 @@ class PnLEngine {
           break;
         case ExpenseCategory.utilities:
           utilities += e.amount;
+          break;
+        case ExpenseCategory.water:
+          water += e.amount;
+          break;
+        case ExpenseCategory.gas:
+          gas += e.amount;
           break;
         case ExpenseCategory.packaging:
           packaging += e.amount;
@@ -317,6 +335,9 @@ class PnLEngine {
 
     final totalOpex = rent +
         utilities +
+        water +
+        gas +
+        creditPurchases +
         packaging +
         marketing +
         maintenance +
@@ -372,6 +393,9 @@ class PnLEngine {
       primeCostPercent: primeCostPercent,
       rent: rent,
       utilities: utilities,
+      water: water,
+      gas: gas,
+      creditPurchases: creditPurchases,
       packaging: packaging,
       marketing: marketing,
       maintenance: maintenance,

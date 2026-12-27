@@ -535,6 +535,339 @@ class PrintService {
     );
   }
 
+  /// Print Menu Sales Report (طباعة المنيو سيلز)
+  static Future<void> printMenuSalesReport({
+    required List<SaleEntry> sales,
+    required List<MenuItem> menuItems,
+    required RestaurantSettings settings,
+    required String periodLabel,
+  }) async {
+    final (regular, bold) = await _loadFonts();
+    final doc = pw.Document();
+    final c = settings.currencySymbol;
+    final now = DateTime.now();
+
+    final Map<String, ({int qty, double rev, double cost, String cat})> byItem =
+        {};
+    final catMap = {for (final m in menuItems) m.name: m.category};
+
+    for (final s in sales) {
+      final prev = byItem[s.itemName];
+      final lineRev = (s.grossAmount - s.discountAmount).clamp(0.0, double.infinity);
+      final lineCost = s.totalCostSnapshot;
+      byItem[s.itemName] = (
+        qty: (prev?.qty ?? 0) + s.quantity,
+        rev: (prev?.rev ?? 0) + lineRev,
+        cost: (prev?.cost ?? 0) + lineCost,
+        cat: prev?.cat ?? (catMap[s.itemName] ?? 'أصناف'),
+      );
+    }
+
+    final rows = byItem.entries.toList()
+      ..sort((a, b) => b.value.rev.compareTo(a.value.rev));
+
+    final totalQty = rows.fold(0, (sum, e) => sum + e.value.qty);
+    final totalRev = rows.fold(0.0, (sum, e) => sum + e.value.rev);
+    final totalCost = rows.fold(0.0, (sum, e) => sum + e.value.cost);
+
+    pw.MemoryImage? logoImg;
+    if (settings.logoBase64 != null && settings.logoBase64!.isNotEmpty) {
+      try {
+        logoImg = pw.MemoryImage(base64Decode(settings.logoBase64!));
+      } catch (_) {}
+    }
+
+    doc.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(24),
+        textDirection: pw.TextDirection.rtl,
+        theme: pw.ThemeData.withFont(base: regular, bold: bold),
+        build: (ctx) => [
+          pw.Row(
+            mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+            children: [
+              pw.Row(
+                children: [
+                  if (logoImg != null) ...[
+                    pw.ClipOval(
+                      child: pw.Image(logoImg, width: 42, height: 42),
+                    ),
+                    pw.SizedBox(width: 10),
+                  ],
+                  pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      pw.Text(settings.restaurantName,
+                          style: pw.TextStyle(
+                              fontSize: 18,
+                              fontWeight: pw.FontWeight.bold,
+                              color: PdfColors.teal900)),
+                      pw.Text('تقرير مبيعات المنيو (Menu Sales Report)',
+                          style: const pw.TextStyle(fontSize: 12)),
+                    ],
+                  ),
+                ],
+              ),
+              pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.end,
+                children: [
+                  pw.Text('الفترة: $periodLabel',
+                      style: pw.TextStyle(
+                          fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                  pw.Text('تاريخ الطباعة: ${now.day}/${now.month}/${now.year}',
+                      style: const pw.TextStyle(fontSize: 10)),
+                ],
+              ),
+            ],
+          ),
+          pw.SizedBox(height: 12),
+          pw.Divider(color: PdfColors.teal800, thickness: 1.5),
+          pw.SizedBox(height: 10),
+          pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.6),
+            children: [
+              pw.TableRow(
+                decoration: const pw.BoxDecoration(color: PdfColors.teal50),
+                children: [
+                  _cell('الصنف', bold: true),
+                  _cell('القسم', bold: true),
+                  _cell('الكمية', bold: true),
+                  _cell('المبيعات', bold: true),
+                  _cell('التكلفة', bold: true),
+                  _cell('صافي الربح', bold: true),
+                ],
+              ),
+              ...rows.map((e) {
+                final profit = e.value.rev - e.value.cost;
+                return pw.TableRow(
+                  children: [
+                    _cell(e.key),
+                    _cell(e.value.cat),
+                    _cell('${e.value.qty}'),
+                    _cell(PnLEngine.formatMoney(e.value.rev, c)),
+                    _cell(PnLEngine.formatMoney(e.value.cost, c)),
+                    _cell(PnLEngine.formatMoney(profit, c)),
+                  ],
+                );
+              }),
+              pw.TableRow(
+                decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                children: [
+                  _cell('الإجمالي الكلي', bold: true),
+                  _cell('-', bold: true),
+                  _cell('$totalQty', bold: true),
+                  _cell(PnLEngine.formatMoney(totalRev, c), bold: true),
+                  _cell(PnLEngine.formatMoney(totalCost, c), bold: true),
+                  _cell(PnLEngine.formatMoney(totalRev - totalCost, c),
+                      bold: true),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    await Printing.layoutPdf(
+      name: 'Menu_Sales_Report.pdf',
+      onLayout: (_) async => doc.save(),
+    );
+  }
+
+  /// Print Summary Sales Report (طباعة سامري سيلز)
+  static Future<void> printSummarySalesReport({
+    required PnLSummary pnl,
+    required List<SaleEntry> sales,
+    required RestaurantSettings settings,
+    required String periodLabel,
+  }) async {
+    final (regular, bold) = await _loadFonts();
+    final doc = pw.Document();
+    final c = settings.currencySymbol;
+    final now = DateTime.now();
+
+    double cashTotal = 0;
+    double cardTotal = 0;
+    double walletTotal = 0;
+    for (final s in sales) {
+      final netLine = (s.grossAmount - s.discountAmount).clamp(0.0, double.infinity);
+      if (s.paymentMethod == PaymentMethod.cash) cashTotal += netLine;
+      if (s.paymentMethod == PaymentMethod.card) cardTotal += netLine;
+      if (s.paymentMethod == PaymentMethod.wallet) walletTotal += netLine;
+    }
+
+    pw.MemoryImage? logoImg;
+    if (settings.logoBase64 != null && settings.logoBase64!.isNotEmpty) {
+      try {
+        logoImg = pw.MemoryImage(base64Decode(settings.logoBase64!));
+      } catch (_) {}
+    }
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(24),
+        textDirection: pw.TextDirection.rtl,
+        theme: pw.ThemeData.withFont(base: regular, bold: bold),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Row(
+                  children: [
+                    if (logoImg != null) ...[
+                      pw.ClipOval(
+                        child: pw.Image(logoImg, width: 42, height: 42),
+                      ),
+                      pw.SizedBox(width: 10),
+                    ],
+                    pw.Column(
+                      crossAxisAlignment: pw.CrossAxisAlignment.start,
+                      children: [
+                        pw.Text(settings.restaurantName,
+                            style: pw.TextStyle(
+                                fontSize: 18,
+                                fontWeight: pw.FontWeight.bold,
+                                color: PdfColors.teal900)),
+                        pw.Text('ملخص المبيعات والأرباح (Summary Sales)',
+                            style: const pw.TextStyle(fontSize: 12)),
+                      ],
+                    ),
+                  ],
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text('الفترة: $periodLabel',
+                        style: pw.TextStyle(
+                            fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                    pw.Text('تاريخ الطباعة: ${now.day}/${now.month}/${now.year}',
+                        style: const pw.TextStyle(fontSize: 10)),
+                  ],
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 12),
+            pw.Divider(color: PdfColors.teal800, thickness: 1.5),
+            pw.SizedBox(height: 10),
+
+            // Sales by Channel
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.teal700),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: [
+                  pw.Text('المبيعات حسب القناة (Sales by Channel)',
+                      style: pw.TextStyle(
+                          fontSize: 12,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.teal900)),
+                  pw.Divider(),
+                  ...SalesChannel.values.map((ch) => pw.Padding(
+                        padding: const pw.EdgeInsets.symmetric(vertical: 2),
+                        child: _pdfRow(
+                          _channelName(ch),
+                          PnLEngine.formatMoney(
+                              pnl.salesByChannel[ch] ?? 0, c),
+                          11,
+                        ),
+                      )),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 12),
+
+            // Sales by Payment Method
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                border: pw.Border.all(color: PdfColors.blueGrey400),
+                borderRadius: pw.BorderRadius.circular(6),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: [
+                  pw.Text('المبيعات حسب طريقة الدفع (Payment Methods)',
+                      style: pw.TextStyle(
+                          fontSize: 12, fontWeight: pw.FontWeight.bold)),
+                  pw.Divider(),
+                  _pdfRow('كاش (نقدي):', PnLEngine.formatMoney(cashTotal, c), 11),
+                  _pdfRow('فيزا / بطاقة:', PnLEngine.formatMoney(cardTotal, c), 11),
+                  _pdfRow('إنستاباي / محفظة:',
+                      PnLEngine.formatMoney(walletTotal, c), 11),
+                ],
+              ),
+            ),
+            pw.SizedBox(height: 12),
+
+            // Financial Summary
+            pw.Container(
+              padding: const pw.EdgeInsets.all(14),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.teal50,
+                border: pw.Border.all(color: PdfColors.teal800, width: 1.5),
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                children: [
+                  _pdfRow('إجمالي المبيعات (Gross):',
+                      PnLEngine.formatMoney(pnl.grossSales, c), 11),
+                  _pdfRow('الخصومات:',
+                      '- ${PnLEngine.formatMoney(pnl.discounts, c)}', 11),
+                  _pdfRow('صافي المبيعات (Net Sales):',
+                      PnLEngine.formatMoney(pnl.netSales, c), 12,
+                      bold: true),
+                  pw.Divider(),
+                  _pdfRow('تكلفة الخامات والهالك (COGS):',
+                      PnLEngine.formatMoney(pnl.totalCogs, c), 11),
+                  _pdfRow('العمالة والأجور (Labor):',
+                      PnLEngine.formatMoney(pnl.totalLabor, c), 11),
+                  _pdfRow('المصاريف (إيجار/كهرباء/مياه/غاز/آجل/أخرى):',
+                      PnLEngine.formatMoney(pnl.totalOpex, c), 11),
+                  pw.Divider(),
+                  _pdfRow(
+                    pnl.isProfitable
+                        ? 'صافي الربح (Net Profit):'
+                        : 'صافي الخسارة (Net Loss):',
+                    PnLEngine.formatMoney(pnl.netProfit, c),
+                    14,
+                    bold: true,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await Printing.layoutPdf(
+      name: 'Summary_Sales_Report.pdf',
+      onLayout: (_) async => doc.save(),
+    );
+  }
+
+  static pw.Widget _cell(String text, {bool bold = false}) {
+    return pw.Padding(
+      padding: const pw.EdgeInsets.all(6),
+      child: pw.Text(
+        text,
+        style: pw.TextStyle(
+          fontSize: 9.5,
+          fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
+        ),
+      ),
+    );
+  }
+
   static pw.Widget _pdfRow(String label, String val, double size,
       {bool bold = false}) {
     return pw.Row(

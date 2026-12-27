@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/restaurant_logo.dart';
 
 class LoginScreen extends StatefulWidget {
   final AppState state;
@@ -68,25 +69,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.15),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.restaurant_menu_rounded,
-                        size: 52,
-                        color: Colors.white,
-                      ),
+                    RestaurantLogoWidget(
+                      logoBase64: widget.state.settings.logoBase64,
+                      size: 82,
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'RestoProfit Pro',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      widget.state.settings.restaurantName,
+                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                           ),
+                      textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 4),
                     Text(

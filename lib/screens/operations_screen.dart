@@ -96,6 +96,8 @@ String expenseCatLabel(ExpenseCategory cat, bool isAr) {
   switch (cat) {
     case ExpenseCategory.cogsPurchase:
       return isAr ? 'مشتريات خامات' : 'Food Purchases';
+    case ExpenseCategory.creditPurchase:
+      return isAr ? 'آجل / مشتريات آجلة' : 'Credit / Deferred';
     case ExpenseCategory.laborKitchen:
       return isAr ? 'رواتب المطبخ' : 'Kitchen Labor';
     case ExpenseCategory.laborService:
@@ -105,7 +107,11 @@ String expenseCatLabel(ExpenseCategory cat, bool isAr) {
     case ExpenseCategory.rent:
       return isAr ? 'إيجار' : 'Rent';
     case ExpenseCategory.utilities:
-      return isAr ? 'كهرباء ومياه وغاز' : 'Utilities';
+      return isAr ? 'كهرباء' : 'Electricity';
+    case ExpenseCategory.water:
+      return isAr ? 'مياه' : 'Water';
+    case ExpenseCategory.gas:
+      return isAr ? 'غاز' : 'Gas';
     case ExpenseCategory.packaging:
       return isAr ? 'تغليف وعلب' : 'Packaging';
     case ExpenseCategory.marketing:

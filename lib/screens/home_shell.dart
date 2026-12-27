@@ -10,6 +10,7 @@ import 'menu_recipes_screen.dart';
 import 'operations_screen.dart';
 import 'pnl_screen.dart';
 import 'user_pos_screen.dart';
+import '../widgets/restaurant_logo.dart';
 
 class HomeShell extends StatefulWidget {
   final AppState state;
@@ -150,16 +151,30 @@ class _HomeShellState extends State<HomeShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text(
-              widget.state.settings.restaurantName,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            RestaurantLogoWidget(
+              logoBase64: widget.state.settings.logoBase64,
+              size: 38,
             ),
-            Text(
-              '${user.fullName} • $roleBadge',
-              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.state.settings.restaurantName,
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    '${user.fullName} • $roleBadge',
+                    style: const TextStyle(fontSize: 11, color: Colors.white70),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
           ],
         ),

@@ -159,22 +159,23 @@ class _MenuListTab extends StatelessWidget {
                           ),
                     trailing: readOnly
                         ? null
-                        : PopupMenuButton<String>(
-                            onSelected: (v) {
-                              if (v == 'edit') {
-                                _showMenuDialog(context, state, existing: item);
-                              } else if (v == 'del') {
-                                state.deleteMenuItem(item.id);
-                              }
-                            },
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                value: 'edit',
-                                child: Text(isAr ? 'تعديل الوصفة' : 'Edit'),
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: isAr
+                                    ? 'تعديل الاسم والسعر والوصفة'
+                                    : 'Edit Name, Price & Recipe',
+                                icon: const Icon(Icons.edit_outlined,
+                                    color: AppTheme.primary),
+                                onPressed: () => _showMenuDialog(context, state,
+                                    existing: item),
                               ),
-                              PopupMenuItem(
-                                value: 'del',
-                                child: Text(isAr ? 'حذف' : 'Delete'),
+                              IconButton(
+                                tooltip: isAr ? 'حذف' : 'Delete',
+                                icon: const Icon(Icons.delete_outline,
+                                    color: AppTheme.lossRed),
+                                onPressed: () => state.deleteMenuItem(item.id),
                               ),
                             ],
                           ),

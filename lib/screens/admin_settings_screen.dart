@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/app_models.dart';
 import '../services/print_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/restaurant_logo.dart';
 
 class AdminSettingsScreen extends StatefulWidget {
   final AppState state;
@@ -352,6 +355,60 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
             padding: const EdgeInsets.all(14),
             child: Column(
               children: [
+                Row(
+                  children: [
+                    RestaurantLogoWidget(
+                      logoBase64: s.logoBase64,
+                      size: 56,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              final picker = ImagePicker();
+                              final file = await picker.pickImage(
+                                source: ImageSource.gallery,
+                                maxWidth: 512,
+                                maxHeight: 512,
+                                imageQuality: 85,
+                              );
+                              if (file != null) {
+                                final bytes = await file.readAsBytes();
+                                final b64 = base64Encode(bytes);
+                                await widget.state.updateSettings(
+                                  s.copyWith(logoBase64: b64),
+                                );
+                              }
+                            },
+                            icon: const Icon(Icons.upload_rounded, size: 17),
+                            label: Text(
+                              isAr ? 'رفع لوجو المطعم' : 'Upload Logo',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                          if (s.logoBase64 != null && s.logoBase64!.isNotEmpty)
+                            OutlinedButton.icon(
+                              onPressed: () => widget.state.updateSettings(
+                                s.copyWith(clearLogo: true),
+                              ),
+                              icon: const Icon(Icons.delete_outline,
+                                  size: 16, color: AppTheme.lossRed),
+                              label: Text(
+                                isAr ? 'حذف' : 'Remove',
+                                style: const TextStyle(
+                                    fontSize: 12, color: AppTheme.lossRed),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
                 TextField(
                   controller: _nameCtrl,
                   decoration: InputDecoration(
