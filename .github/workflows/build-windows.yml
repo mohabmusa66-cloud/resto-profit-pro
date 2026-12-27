@@ -1,0 +1,43 @@
+name: Build RestoZone Windows EXE
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Windows Release
+        run: flutter build windows --release
+
+      - name: Build Windows Installer EXE (Inno Setup)
+        run: iscc windows/installer/restozone_setup.iss
+
+      - name: Upload Windows Installer Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RestoZone-Setup-v1.6.1-exe
+          path: build/windows/installer/RestoZone-Setup-v1.6.1.exe
+
+      - name: Create Windows Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.6.1-windows
+          name: RestoZone v1.6.1 (Windows EXE Installer)
+          files: build/windows/installer/RestoZone-Setup-v1.6.1.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
