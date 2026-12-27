@@ -941,6 +941,115 @@ class PrintService {
     );
   }
 
+  /// Print Cashier Shift Closing / Z-Report (طباعة برنت تقفيل الوردية)
+  static Future<void> printShiftClosingReport({
+    required String cashierName,
+    required int ordersCount,
+    required int cancelledCount,
+    required double cashSales,
+    required double cardSales,
+    required double walletSales,
+    required double shiftExpenses,
+    required double expectedCash,
+    required double actualCollectedCash,
+    required double variance, // positive = زيادة, negative = عجز
+    required RestaurantSettings settings,
+  }) async {
+    final (regular, bold) = await _loadFonts();
+    final doc = pw.Document();
+    final c = settings.currencySymbol;
+    final now = DateTime.now();
+    final pageFormat = settings.printer.printerType == 'network_58mm'
+        ? PdfPageFormat.roll57
+        : PdfPageFormat.roll80;
+
+    final varianceLabel = variance == 0
+        ? 'مطابق تماماً'
+        : (variance > 0 ? 'زيادة (+)' : 'عجز (-)');
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: pageFormat,
+        margin: const pw.EdgeInsets.all(10),
+        textDirection: pw.TextDirection.rtl,
+        theme: pw.ThemeData.withFont(base: regular, bold: bold),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Center(
+              child: pw.Text(
+                settings.restaurantName,
+                style: pw.TextStyle(
+                    fontSize: 13, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.Center(
+              child: pw.Text(
+                'تقرير تقفيل وردية الكاشير (Z-Report)',
+                style: pw.TextStyle(
+                    fontSize: 10, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.Divider(thickness: 0.8),
+            pw.Text('الكاشير: $cashierName',
+                style: const pw.TextStyle(fontSize: 8.5)),
+            pw.Text(
+                'التاريخ: ${now.day}/${now.month}/${now.year} - ${now.hour}:${now.minute.toString().padLeft(2, '0')}',
+                style: const pw.TextStyle(fontSize: 8.5)),
+            pw.Text('عدد الطلبات: $ordersCount  |  ملغي: $cancelledCount',
+                style: const pw.TextStyle(fontSize: 8.5)),
+            pw.Divider(thickness: 0.8),
+            _pdfRow('مبيعات الكاش:', PnLEngine.formatMoney(cashSales, c), 8.5),
+            _pdfRow('مبيعات الفيزا:', PnLEngine.formatMoney(cardSales, c), 8.5),
+            _pdfRow('إنستاباي / محفظة:',
+                PnLEngine.formatMoney(walletSales, c), 8.5),
+            pw.Divider(thickness: 0.8),
+            _pdfRow('المصاريف المسددة من الدرج:',
+                '- ${PnLEngine.formatMoney(shiftExpenses, c)}', 8.5),
+            pw.SizedBox(height: 3),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(4),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey200,
+                borderRadius: pw.BorderRadius.circular(3),
+              ),
+              child: _pdfRow('المبلغ المفترض توريده:',
+                  PnLEngine.formatMoney(expectedCash, c), 9,
+                  bold: true),
+            ),
+            pw.SizedBox(height: 3),
+            _pdfRow('المبلغ المحصل من الكاشير:',
+                PnLEngine.formatMoney(actualCollectedCash, c), 9,
+                bold: true),
+            pw.SizedBox(height: 3),
+            _pdfRow(
+              'العجز / الزيادة ($varianceLabel):',
+              PnLEngine.formatMoney(variance, c),
+              9.5,
+              bold: true,
+            ),
+            pw.Divider(thickness: 0.8),
+            pw.SizedBox(height: 12),
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text('توقيع الكاشير: ........',
+                    style: const pw.TextStyle(fontSize: 8)),
+                pw.Text('توقيع المدير: ........',
+                    style: const pw.TextStyle(fontSize: 8)),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await Printing.layoutPdf(
+      name: 'Shift_Closing_${now.day}_${now.month}.pdf',
+      onLayout: (_) async => doc.save(),
+    );
+  }
+
   static pw.Widget _cell(String text, {bool bold = false}) {
     return pw.Padding(
       padding: const pw.EdgeInsets.all(6),

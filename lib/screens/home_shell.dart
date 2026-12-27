@@ -27,14 +27,14 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final isAr = widget.state.isAr;
     final user = widget.state.currentUser!;
-    final isAdmin = widget.state.isAdmin;
+    final isSuperAdmin = widget.state.isSuperAdmin;
     final isHr = widget.state.isHr;
     final perms = widget.state.perms;
 
     late List<Widget> pages;
     late List<NavigationDestination> navItems;
 
-    if (isAdmin) {
+    if (isSuperAdmin) {
       pages = [
         DashboardScreen(
           state: widget.state,
@@ -69,7 +69,7 @@ class _HomeShellState extends State<HomeShell> {
         NavigationDestination(
           icon: const Icon(Icons.insights_outlined),
           selectedIcon: const Icon(Icons.insights),
-          label: isAr ? 'الإعدادات' : 'Settings',
+          label: isAr ? 'الإدارة' : 'Admin',
         ),
       ];
     } else if (isHr) {
@@ -84,7 +84,7 @@ class _HomeShellState extends State<HomeShell> {
         ),
       ];
     } else {
-      // User / Cashier / Call Center Role (permission-aware)
+      // SubAdmin & User / Cashier / Call Center Role (permission-aware)
       pages = [];
       navItems = [];
 
@@ -96,7 +96,17 @@ class _HomeShellState extends State<HomeShell> {
           label: isAr ? 'الكاشير' : 'POS',
         ));
       }
-      if (perms.canLogWaste || perms.canLogPettyCash) {
+      if (perms.canViewOrders || perms.canEditExpenses) {
+        pages.add(OperationsScreen(
+          state: widget.state,
+          userOnlyMode: !perms.canViewOrders && !perms.canEditExpenses,
+        ));
+        navItems.add(NavigationDestination(
+          icon: const Icon(Icons.receipt_long_outlined),
+          selectedIcon: const Icon(Icons.receipt_long),
+          label: isAr ? 'الأوردرات' : 'Orders',
+        ));
+      } else if (perms.canLogWaste || perms.canLogPettyCash) {
         pages.add(OperationsScreen(state: widget.state, userOnlyMode: true));
         navItems.add(NavigationDestination(
           icon: const Icon(Icons.delete_sweep_outlined),
@@ -144,10 +154,12 @@ class _HomeShellState extends State<HomeShell> {
     if (_index >= pages.length) _index = 0;
 
     final roleBadge = user.role == UserRole.admin
-        ? (isAr ? 'مدير النظام' : 'Admin')
-        : (user.role == UserRole.hr
-            ? (isAr ? 'مسؤول HR' : 'HR')
-            : (isAr ? 'كاشير / كول سنتر' : 'Cashier'));
+        ? (isAr ? 'مدير النظام' : 'Super Admin')
+        : (user.role == UserRole.subAdmin
+            ? (isAr ? 'أدمن فرعي' : 'Sub-Admin')
+            : (user.role == UserRole.hr
+                ? (isAr ? 'مسؤول HR' : 'HR')
+                : (isAr ? 'كاشير / كول سنتر' : 'Cashier')));
 
     return Scaffold(
       appBar: AppBar(

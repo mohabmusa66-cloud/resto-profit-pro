@@ -31,7 +31,7 @@ class _RestoProfitAppState extends State<RestoProfitApp> {
       listenable: _state,
       builder: (context, _) {
         return MaterialApp(
-          title: 'Reston. All',
+          title: 'RestoZone',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme(),
           builder: (context, child) {

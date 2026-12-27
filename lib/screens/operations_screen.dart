@@ -3,6 +3,7 @@ import '../models/app_models.dart';
 import '../services/pnl_engine.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'admin_orders_screen.dart';
 
 class OperationsScreen extends StatefulWidget {
   final AppState state;
@@ -24,7 +25,7 @@ class _OperationsScreenState extends State<OperationsScreen>
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: widget.userOnlyMode ? 2 : 3, vsync: this);
+    _tab = TabController(length: widget.userOnlyMode ? 2 : 4, vsync: this);
   }
 
   @override
@@ -42,6 +43,7 @@ class _OperationsScreenState extends State<OperationsScreen>
           color: AppTheme.primaryDark,
           child: TabBar(
             controller: _tab,
+            isScrollable: !widget.userOnlyMode,
             labelColor: Colors.white,
             unselectedLabelColor: Colors.white60,
             indicatorColor: AppTheme.accent,
@@ -51,6 +53,7 @@ class _OperationsScreenState extends State<OperationsScreen>
                     Tab(text: isAr ? 'مصروف نثري' : 'Petty Cash'),
                   ]
                 : [
+                    Tab(text: isAr ? 'سجل الأوردرات' : 'Orders'),
                     Tab(text: isAr ? 'المبيعات' : 'Sales'),
                     Tab(text: isAr ? 'المصاريف والرواتب' : 'Expenses'),
                     Tab(text: isAr ? 'الهالك والتالف' : 'Waste'),
@@ -66,6 +69,7 @@ class _OperationsScreenState extends State<OperationsScreen>
                     _ExpensesTab(state: widget.state, pettyCashOnly: true),
                   ]
                 : [
+                    AdminOrdersScreen(state: widget.state),
                     _SalesTab(state: widget.state),
                     _ExpensesTab(state: widget.state, pettyCashOnly: false),
                     _WasteTab(state: widget.state),

@@ -20,12 +20,14 @@ class _UserPosScreenState extends State<UserPosScreen> {
   SalesChannel _channel = SalesChannel.dineIn;
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   String _selectedCategory = 'الكل';
+  String _searchQuery = '';
 
   final _tableCtrl = TextEditingController(text: '1');
   final _custNameCtrl = TextEditingController();
   final _custPhoneCtrl = TextEditingController();
   final _custAddrCtrl = TextEditingController();
   final _driverCtrl = TextEditingController();
+  final _notesCtrl = TextEditingController();
   final _discCtrl = TextEditingController(text: '0');
   final _delivFeeCtrl = TextEditingController(text: '0');
   final _paidCtrl = TextEditingController();
@@ -37,6 +39,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
     _custPhoneCtrl.dispose();
     _custAddrCtrl.dispose();
     _driverCtrl.dispose();
+    _notesCtrl.dispose();
     _discCtrl.dispose();
     _delivFeeCtrl.dispose();
     _paidCtrl.dispose();
@@ -135,7 +138,27 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   const Divider(),
 
                   // Channel-specific fields
-                  if (_channel == SalesChannel.dineIn)
+                  if (_channel == SalesChannel.dineIn) ...[
+                    Text(
+                      isAr ? 'اختر الطاولة (كابتن صالة):' : 'Select Table:',
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: List.generate(8, (i) {
+                        final t = '${i + 1}';
+                        return ChoiceChip(
+                          label: Text('${isAr ? 'طاولة' : 'T'} $t',
+                              style: const TextStyle(fontSize: 11)),
+                          selected: _tableCtrl.text == t,
+                          onSelected: (_) => setS(() => _tableCtrl.text = t),
+                        );
+                      }),
+                    ),
+                    const SizedBox(height: 8),
                     TextField(
                       controller: _tableCtrl,
                       keyboardType: TextInputType.number,
@@ -144,6 +167,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                         prefixIcon: const Icon(Icons.table_restaurant),
                       ),
                     ),
+                  ],
 
                   if (_channel == SalesChannel.delivery ||
                       _channel == SalesChannel.callCenter) ...[
@@ -151,19 +175,35 @@ class _UserPosScreenState extends State<UserPosScreen> {
                       children: [
                         Expanded(
                           child: TextField(
-                            controller: _custNameCtrl,
+                            controller: _custPhoneCtrl,
+                            keyboardType: TextInputType.phone,
+                            onChanged: (val) {
+                              final prev =
+                                  widget.state.lookupCustomerByPhone(val);
+                              if (prev != null) {
+                                setS(() {
+                                  if (_custNameCtrl.text.isEmpty) {
+                                    _custNameCtrl.text = prev.customerName;
+                                  }
+                                  if (_custAddrCtrl.text.isEmpty) {
+                                    _custAddrCtrl.text = prev.customerAddress;
+                                  }
+                                });
+                              }
+                            },
                             decoration: InputDecoration(
-                              labelText: isAr ? 'اسم العميل' : 'Customer Name',
+                              labelText: isAr
+                                  ? 'رقم الهاتف (بحث تلقائي)'
+                                  : 'Phone (Auto-lookup)',
                             ),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: TextField(
-                            controller: _custPhoneCtrl,
-                            keyboardType: TextInputType.phone,
+                            controller: _custNameCtrl,
                             decoration: InputDecoration(
-                              labelText: isAr ? 'رقم الهاتف' : 'Phone',
+                              labelText: isAr ? 'اسم العميل' : 'Customer Name',
                             ),
                           ),
                         ),
@@ -202,6 +242,16 @@ class _UserPosScreenState extends State<UserPosScreen> {
                       ],
                     ),
                   ],
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _notesCtrl,
+                    decoration: InputDecoration(
+                      labelText: isAr
+                          ? 'ملاحظات المطبخ (مثل: بدون شطة / دقة زيادة)'
+                          : 'Kitchen Notes',
+                      prefixIcon: const Icon(Icons.note_alt_outlined),
+                    ),
+                  ),
                   const SizedBox(height: 10),
 
                   // Payment Method & Discount
@@ -366,6 +416,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                         customerPhone: _custPhoneCtrl.text.trim(),
                         customerAddress: _custAddrCtrl.text.trim(),
                         driverName: _driverCtrl.text.trim(),
+                        kitchenNotes: _notesCtrl.text.trim(),
                         status: (_channel == SalesChannel.delivery ||
                                 _channel == SalesChannel.callCenter)
                             ? 'قيد التحضير'
@@ -379,6 +430,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                         _custPhoneCtrl.clear();
                         _custAddrCtrl.clear();
                         _driverCtrl.clear();
+                        _notesCtrl.clear();
                       });
 
                       if (ctx.mounted) Navigator.pop(ctx);
@@ -532,11 +584,13 @@ class _UserPosScreenState extends State<UserPosScreen> {
     final todayOrders = widget.state.orders
         .where((o) => PnLEngine.isInPeriod(o.date, TimePeriod.today, now))
         .toList();
+    final activeOrders = todayOrders.where((o) => !o.isCancelled).toList();
+    final cancelledCount = todayOrders.where((o) => o.isCancelled).length;
 
     double cashTotal = 0;
     double cardTotal = 0;
     double walletTotal = 0;
-    for (final o in todayOrders) {
+    for (final o in activeOrders) {
       if (o.paymentMethod == PaymentMethod.cash) cashTotal += o.grandTotal;
       if (o.paymentMethod == PaymentMethod.card) cardTotal += o.grandTotal;
       if (o.paymentMethod == PaymentMethod.wallet) walletTotal += o.grandTotal;
@@ -548,89 +602,196 @@ class _UserPosScreenState extends State<UserPosScreen> {
             PnLEngine.isInPeriod(e.date, TimePeriod.today, now))
         .fold(0.0, (s, e) => s + e.amount);
 
-    final expectedCash = (cashTotal - pettyOut).clamp(0.0, double.infinity);
+    final shiftExpCtrl =
+        TextEditingController(text: pettyOut.toStringAsFixed(0));
+    final initialExpected = (cashTotal - pettyOut).clamp(0.0, double.infinity);
+    final collectedCtrl =
+        TextEditingController(text: initialExpected.toStringAsFixed(0));
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (ctx) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.75,
-        builder: (ctx, scrollCtrl) => ListView(
-          controller: scrollCtrl,
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              isAr ? 'تقفيل الوردية (Z-Report) وطلبات اليوم' : 'Shift Z-Report & Orders',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 10),
-            Card(
-              color: Colors.teal.shade50,
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  children: [
-                    _receiptLine(isAr ? 'مبيعات الكاش:' : 'Cash Sales:',
-                        PnLEngine.formatMoney(cashTotal, c)),
-                    _receiptLine(isAr ? 'مبيعات الفيزا:' : 'Card Sales:',
-                        PnLEngine.formatMoney(cardTotal, c)),
-                    _receiptLine(isAr ? 'إنستاباي / محفظة:' : 'Wallet Sales:',
-                        PnLEngine.formatMoney(walletTotal, c)),
-                    _receiptLine(isAr ? 'مصروفات نثرية مصروفة:' : 'Petty Cash Out:',
-                        '- ${PnLEngine.formatMoney(pettyOut, c)}'),
-                    const Divider(),
-                    _receiptLine(
-                        isAr ? 'صافي النقدية المتوقعة بالدرج:' : 'Expected Drawer Cash:',
-                        PnLEngine.formatMoney(expectedCash, c),
-                        bold: true),
-                  ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final shiftExp = double.tryParse(shiftExpCtrl.text) ?? 0;
+          final expectedCash =
+              (cashTotal - shiftExp).clamp(0.0, double.infinity);
+          final collected = double.tryParse(collectedCtrl.text) ?? 0;
+          final variance = collected - expectedCash;
+
+          return DraggableScrollableSheet(
+            expand: false,
+            initialChildSize: 0.85,
+            builder: (ctx, scrollCtrl) => ListView(
+              controller: scrollCtrl,
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text(
+                  isAr
+                      ? 'تقفيل الوردية (Z-Report) وطلبات اليوم'
+                      : 'Shift Z-Report & Orders',
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.bold),
                 ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              isAr ? 'سجل الطلبات (${todayOrders.length})' : 'Orders (${todayOrders.length})',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 6),
-            ...todayOrders.map((o) => Card(
-                  child: ListTile(
-                    title: Text(
-                      '#${o.orderNumber} • ${channelLabel(o.channel, isAr)} • ${PnLEngine.formatMoney(o.grandTotal, c)}',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 13),
-                    ),
-                    subtitle: Text(
-                      '${o.items.map((e) => '${e.itemName}×${e.quantity}').join('، ')}\n${o.status}',
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
+                const SizedBox(height: 10),
+                Card(
+                  color: Colors.teal.shade50,
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
                       children: [
-                        if (o.status != 'مكتمل')
-                          IconButton(
-                            tooltip: isAr ? 'تم التسليم' : 'Complete',
-                            icon: const Icon(Icons.check_circle,
-                                color: AppTheme.profitGreen),
+                        _receiptLine(isAr ? 'مبيعات الكاش:' : 'Cash Sales:',
+                            PnLEngine.formatMoney(cashTotal, c)),
+                        _receiptLine(isAr ? 'مبيعات الفيزا:' : 'Card Sales:',
+                            PnLEngine.formatMoney(cardTotal, c)),
+                        _receiptLine(
+                            isAr ? 'إنستاباي / محفظة:' : 'Wallet Sales:',
+                            PnLEngine.formatMoney(walletTotal, c)),
+                        const Divider(),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: shiftExpCtrl,
+                                keyboardType: TextInputType.number,
+                                onChanged: (_) => setS(() {}),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  labelText: isAr
+                                      ? 'المصاريف من الدرج'
+                                      : 'Shift Expenses',
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: TextField(
+                                controller: collectedCtrl,
+                                keyboardType: TextInputType.number,
+                                onChanged: (_) => setS(() {}),
+                                decoration: InputDecoration(
+                                  isDense: true,
+                                  labelText: isAr
+                                      ? 'المبلغ المحصل من الكاشير'
+                                      : 'Actual Collected',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        _receiptLine(
+                            isAr
+                                ? 'المبلغ المفترض توريده:'
+                                : 'Expected to Remit:',
+                            PnLEngine.formatMoney(expectedCash, c),
+                            bold: true),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              isAr
+                                  ? 'العجز / الزيادة:'
+                                  : 'Shortage / Overage:',
+                              style: const TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                            Text(
+                              '${variance > 0 ? 'زيادة +' : (variance < 0 ? 'عجز ' : 'مطابق ')}${PnLEngine.formatMoney(variance, c)}',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: variance < 0
+                                    ? AppTheme.lossRed
+                                    : AppTheme.profitGreen,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
                             onPressed: () {
-                              widget.state.updateOrderStatus(o.id, 'مكتمل');
-                              Navigator.pop(ctx);
+                              PrintService.printShiftClosingReport(
+                                cashierName:
+                                    widget.state.currentUser?.fullName ??
+                                        'كاشير',
+                                ordersCount: activeOrders.length,
+                                cancelledCount: cancelledCount,
+                                cashSales: cashTotal,
+                                cardSales: cardTotal,
+                                walletSales: walletTotal,
+                                shiftExpenses: shiftExp,
+                                expectedCash: expectedCash,
+                                actualCollectedCash: collected,
+                                variance: variance,
+                                settings: widget.state.settings,
+                              );
                             },
-                          ),
-                        IconButton(
-                          icon: const Icon(Icons.print_outlined),
-                          onPressed: () => PrintService.printPosReceipt(
-                            order: o,
-                            settings: widget.state.settings,
+                            icon: const Icon(Icons.print),
+                            label: Text(isAr
+                                ? 'طباعة برنت تقفيل الوردية'
+                                : 'Print Shift Closing Report'),
                           ),
                         ),
                       ],
                     ),
                   ),
-                )),
-          ],
-        ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  isAr
+                      ? 'سجل طلبات اليوم (${todayOrders.length})'
+                      : 'Today Orders (${todayOrders.length})',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 6),
+                ...todayOrders.map((o) => Card(
+                      color: o.isCancelled ? Colors.red.shade50 : null,
+                      child: ListTile(
+                        title: Text(
+                          '#${o.orderNumber} • ${channelLabel(o.channel, isAr)} • ${PnLEngine.formatMoney(o.grandTotal, c)}',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              decoration: o.isCancelled
+                                  ? TextDecoration.lineThrough
+                                  : null),
+                        ),
+                        subtitle: Text(
+                          '${o.items.map((e) => '${e.itemName}×${e.quantity}').join('، ')}\n${o.status}',
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (!o.isCancelled && o.status != 'مكتمل')
+                              IconButton(
+                                tooltip: isAr ? 'تم التسليم' : 'Complete',
+                                icon: const Icon(Icons.check_circle,
+                                    color: AppTheme.profitGreen),
+                                onPressed: () {
+                                  widget.state
+                                      .updateOrderStatus(o.id, 'مكتمل');
+                                  Navigator.pop(ctx);
+                                },
+                              ),
+                            IconButton(
+                              icon: const Icon(Icons.print_outlined),
+                              onPressed: () => PrintService.printPosReceipt(
+                                order: o,
+                                settings: widget.state.settings,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -641,19 +802,37 @@ class _UserPosScreenState extends State<UserPosScreen> {
     final c = widget.state.settings.currencySymbol;
     final now = DateTime.now();
     final todayOrders = widget.state.orders
-        .where((o) => PnLEngine.isInPeriod(o.date, TimePeriod.today, now))
+        .where((o) =>
+            !o.isCancelled &&
+            PnLEngine.isInPeriod(o.date, TimePeriod.today, now))
         .toList();
     final todayTotal = todayOrders.fold(0.0, (s, o) => s + o.grandTotal);
 
     final categories = ['الكل', ...StorageService.kosharyCategories];
-    final filteredMenu = _selectedCategory == 'الكل'
-        ? widget.state.menuItems
-        : widget.state.menuItems
-            .where((m) => m.category == _selectedCategory)
-            .toList();
+    final filteredMenu = widget.state.menuItems.where((m) {
+      final matchesCat =
+          _selectedCategory == 'الكل' || m.category == _selectedCategory;
+      final matchesSearch = _searchQuery.isEmpty ||
+          m.name.toLowerCase().contains(_searchQuery.toLowerCase());
+      return matchesCat && matchesSearch;
+    }).toList();
 
     return Column(
       children: [
+        // Quick Search Bar
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: TextField(
+            onChanged: (v) => setState(() => _searchQuery = v.trim()),
+            decoration: InputDecoration(
+              isDense: true,
+              hintText: isAr ? 'بحث سريع عن صنف...' : 'Quick search item...',
+              prefixIcon: const Icon(Icons.search, size: 18),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+          ),
+        ),
         // Top Shift Bar + Z-Report Button
         Container(
           margin: const EdgeInsets.fromLTRB(12, 10, 12, 6),

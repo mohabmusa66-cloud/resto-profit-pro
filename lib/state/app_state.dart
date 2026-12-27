@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/pnl_engine.dart';
@@ -55,7 +57,9 @@ class AppState extends ChangeNotifier {
   RestaurantSettings settings = RestaurantSettings();
 
   bool get isLoggedIn => currentUser != null;
-  bool get isAdmin => currentUser?.role == UserRole.admin;
+  bool get isSuperAdmin => currentUser?.role == UserRole.admin;
+  bool get isSubAdmin => currentUser?.role == UserRole.subAdmin;
+  bool get isAdmin => isSuperAdmin || isSubAdmin;
   bool get isHr => currentUser?.role == UserRole.hr;
   UserPermissions get perms =>
       currentUser?.permissions ?? const UserPermissions();
@@ -224,6 +228,7 @@ class AppState extends ChangeNotifier {
     String customerPhone = '',
     String customerAddress = '',
     String driverName = '',
+    String kitchenNotes = '',
     String status = 'مكتمل',
   }) async {
     final subtotal = items.fold(0.0, (sum, i) => sum + i.lineTotal);
@@ -232,9 +237,10 @@ class AppState extends ChangeNotifier {
     final changeAmount = (paidAmount - grandTotal).clamp(0.0, double.infinity);
     final now = DateTime.now();
     final orderNum = nextOrderNumber;
+    final orderId = 'ord_${now.millisecondsSinceEpoch}';
 
     final order = PosOrder(
-      id: 'ord_${now.millisecondsSinceEpoch}',
+      id: orderId,
       orderNumber: orderNum,
       date: now,
       items: items,
@@ -251,6 +257,7 @@ class AppState extends ChangeNotifier {
       customerPhone: customerPhone,
       customerAddress: customerAddress,
       driverName: driverName,
+      kitchenNotes: kitchenNotes,
       status: status,
       cashierUsername: currentUser?.username ?? 'user',
     );
@@ -264,6 +271,7 @@ class AppState extends ChangeNotifier {
       await addSale(
         SaleEntry(
           id: 's_${now.millisecondsSinceEpoch}_${line.menuItemId}',
+          orderId: orderId,
           date: now,
           menuItemId: line.menuItemId,
           itemName: line.itemName,
@@ -304,11 +312,130 @@ class AppState extends ChangeNotifier {
         customerPhone: old.customerPhone,
         customerAddress: old.customerAddress,
         driverName: old.driverName,
+        kitchenNotes: old.kitchenNotes,
         status: newStatus,
+        isCancelled: old.isCancelled,
+        cancelReason: old.cancelReason,
+        cancelledBy: old.cancelledBy,
+        cancelledAt: old.cancelledAt,
         cashierUsername: old.cashierUsername,
       );
       await _storage.saveOrders(orders);
       notifyListeners();
+    }
+  }
+
+  Future<void> cancelPosOrder(String orderId, String reason) async {
+    final idx = orders.indexWhere((o) => o.id == orderId);
+    if (idx == -1) return;
+    final old = orders[idx];
+    if (old.isCancelled) return;
+
+    orders[idx] = PosOrder(
+      id: old.id,
+      orderNumber: old.orderNumber,
+      date: old.date,
+      items: old.items,
+      channel: old.channel,
+      paymentMethod: old.paymentMethod,
+      subtotal: old.subtotal,
+      discount: old.discount,
+      deliveryFee: old.deliveryFee,
+      grandTotal: old.grandTotal,
+      paidAmount: old.paidAmount,
+      changeAmount: old.changeAmount,
+      tableNumber: old.tableNumber,
+      customerName: old.customerName,
+      customerPhone: old.customerPhone,
+      customerAddress: old.customerAddress,
+      driverName: old.driverName,
+      kitchenNotes: old.kitchenNotes,
+      status: 'ملغي',
+      isCancelled: true,
+      cancelReason: reason,
+      cancelledBy: currentUser?.username ?? 'admin',
+      cancelledAt: DateTime.now(),
+      cashierUsername: old.cashierUsername,
+    );
+    await _storage.saveOrders(orders);
+
+    // Remove linked SaleEntry lines from P&L Sales
+    sales.removeWhere((s) =>
+        s.orderId == old.id || s.notes == 'طلب #${old.orderNumber}');
+    await _storage.saveSales(sales);
+
+    // Restore deducted recipe ingredients back to stock
+    for (final line in old.items) {
+      final mIdx = menuItems.indexWhere((m) => m.id == line.menuItemId);
+      if (mIdx != -1) {
+        for (final comp in menuItems[mIdx].recipe) {
+          final iIdx =
+              ingredients.indexWhere((i) => i.id == comp.ingredientId);
+          if (iIdx != -1) {
+            final restored = comp.quantity * line.quantity;
+            ingredients[iIdx] = ingredients[iIdx].copyWith(
+              stockQuantity: ingredients[iIdx].stockQuantity + restored,
+            );
+          }
+        }
+      }
+    }
+    await _storage.saveIngredients(ingredients);
+    notifyListeners();
+  }
+
+  PosOrder? lookupCustomerByPhone(String phone) {
+    final p = phone.trim();
+    if (p.length < 6) return null;
+    return orders
+        .where((o) =>
+            o.customerPhone.trim() == p &&
+            (o.customerName.isNotEmpty || o.customerAddress.isNotEmpty))
+        .firstOrNull;
+  }
+
+  Future<String> syncToCloud() async {
+    final url = settings.cloudSyncUrl.trim();
+    if (url.isEmpty) {
+      return isAr ? 'أدخل رابط الذاكرة السحابية أولاً' : 'Enter Cloud URL first';
+    }
+    try {
+      final uri = Uri.parse(url);
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 6);
+      final req = await client.postUrl(uri);
+      req.headers.contentType = ContentType.json;
+      final payload = jsonEncode({
+        'app': 'RestoZone',
+        'restaurant': settings.restaurantName,
+        'syncedAt': DateTime.now().toIso8601String(),
+        'ordersCount': orders.length,
+        'salesCount': sales.length,
+        'pnl': {
+          'netSales': currentPnL.netSales,
+          'totalCogs': currentPnL.totalCogs,
+          'totalLabor': currentPnL.totalLabor,
+          'totalOpex': currentPnL.totalOpex,
+          'netProfit': currentPnL.netProfit,
+        },
+        'orders': orders.map((e) => e.toJson()).toList(),
+        'expenses': expenses.map((e) => e.toJson()).toList(),
+      });
+      req.write(payload);
+      final resp = await req.close();
+      client.close();
+      if (resp.statusCode >= 200 && resp.statusCode < 300) {
+        return isAr
+            ? 'تمت المزامنة السحابية بنجاح (${resp.statusCode})'
+            : 'Cloud sync succeeded (${resp.statusCode})';
+      }
+      return isAr
+          ? 'استجاب السيرفر بكود: ${resp.statusCode}'
+          : 'Server responded: ${resp.statusCode}';
+    } catch (e) {
+      return isAr
+          ? 'تعذر الاتصال بالرابط السحابي: $e'
+          : 'Cloud sync failed: $e';
     }
   }
 

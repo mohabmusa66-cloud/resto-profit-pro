@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-enum UserRole { admin, user, hr }
+enum UserRole { admin, subAdmin, user, hr }
 
 enum SalesChannel { dineIn, takeaway, delivery, callCenter, deliveryApp }
 
@@ -43,6 +43,8 @@ class UserPermissions {
   final bool canManageHR;
   final bool canManageUsers;
   final bool canConfigurePrinter;
+  final bool canViewOrders;
+  final bool canCancelOrders;
 
   const UserPermissions({
     this.canAccessPOS = false,
@@ -56,6 +58,8 @@ class UserPermissions {
     this.canManageHR = false,
     this.canManageUsers = false,
     this.canConfigurePrinter = false,
+    this.canViewOrders = false,
+    this.canCancelOrders = false,
   });
 
   factory UserPermissions.adminDefaults() => const UserPermissions(
@@ -70,6 +74,24 @@ class UserPermissions {
         canManageHR: true,
         canManageUsers: true,
         canConfigurePrinter: true,
+        canViewOrders: true,
+        canCancelOrders: true,
+      );
+
+  factory UserPermissions.subAdminDefaults() => const UserPermissions(
+        canAccessPOS: true,
+        canApplyDiscount: true,
+        canLogWaste: true,
+        canLogPettyCash: true,
+        canViewMenu: true,
+        canEditMenu: true,
+        canViewPnL: true,
+        canEditExpenses: true,
+        canManageHR: false,
+        canManageUsers: false,
+        canConfigurePrinter: false,
+        canViewOrders: true,
+        canCancelOrders: false,
       );
 
   factory UserPermissions.cashierDefaults() => const UserPermissions(
@@ -84,6 +106,8 @@ class UserPermissions {
         canManageHR: false,
         canManageUsers: false,
         canConfigurePrinter: false,
+        canViewOrders: false,
+        canCancelOrders: false,
       );
 
   factory UserPermissions.hrDefaults() => const UserPermissions(
@@ -98,6 +122,8 @@ class UserPermissions {
         canManageHR: true,
         canManageUsers: false,
         canConfigurePrinter: false,
+        canViewOrders: false,
+        canCancelOrders: false,
       );
 
   UserPermissions copyWith({
@@ -112,6 +138,8 @@ class UserPermissions {
     bool? canManageHR,
     bool? canManageUsers,
     bool? canConfigurePrinter,
+    bool? canViewOrders,
+    bool? canCancelOrders,
   }) {
     return UserPermissions(
       canAccessPOS: canAccessPOS ?? this.canAccessPOS,
@@ -125,6 +153,8 @@ class UserPermissions {
       canManageHR: canManageHR ?? this.canManageHR,
       canManageUsers: canManageUsers ?? this.canManageUsers,
       canConfigurePrinter: canConfigurePrinter ?? this.canConfigurePrinter,
+      canViewOrders: canViewOrders ?? this.canViewOrders,
+      canCancelOrders: canCancelOrders ?? this.canCancelOrders,
     );
   }
 
@@ -140,6 +170,8 @@ class UserPermissions {
         'canManageHR': canManageHR,
         'canManageUsers': canManageUsers,
         'canConfigurePrinter': canConfigurePrinter,
+        'canViewOrders': canViewOrders,
+        'canCancelOrders': canCancelOrders,
       };
 
   factory UserPermissions.fromJson(Map<String, dynamic>? json, UserRole role) {
@@ -147,6 +179,8 @@ class UserPermissions {
       switch (role) {
         case UserRole.admin:
           return UserPermissions.adminDefaults();
+        case UserRole.subAdmin:
+          return UserPermissions.subAdminDefaults();
         case UserRole.hr:
           return UserPermissions.hrDefaults();
         case UserRole.user:
@@ -165,6 +199,8 @@ class UserPermissions {
       canManageHR: json['canManageHR'] as bool? ?? false,
       canManageUsers: json['canManageUsers'] as bool? ?? false,
       canConfigurePrinter: json['canConfigurePrinter'] as bool? ?? false,
+      canViewOrders: json['canViewOrders'] as bool? ?? false,
+      canCancelOrders: json['canCancelOrders'] as bool? ?? false,
     );
   }
 }
@@ -457,7 +493,12 @@ class PosOrder {
   final String customerPhone;
   final String customerAddress;
   final String driverName;
-  final String status; // جديد، قيد التحضير، في الطريق، مكتمل
+  final String kitchenNotes;
+  final String status; // جديد، قيد التحضير، في الطريق، مكتمل، ملغي
+  final bool isCancelled;
+  final String cancelReason;
+  final String cancelledBy;
+  final DateTime? cancelledAt;
   final String cashierUsername;
 
   PosOrder({
@@ -478,7 +519,12 @@ class PosOrder {
     this.customerPhone = '',
     this.customerAddress = '',
     this.driverName = '',
+    this.kitchenNotes = '',
     this.status = 'مكتمل',
+    this.isCancelled = false,
+    this.cancelReason = '',
+    this.cancelledBy = '',
+    this.cancelledAt,
     required this.cashierUsername,
   });
 
@@ -500,7 +546,12 @@ class PosOrder {
         'customerPhone': customerPhone,
         'customerAddress': customerAddress,
         'driverName': driverName,
+        'kitchenNotes': kitchenNotes,
         'status': status,
+        'isCancelled': isCancelled,
+        'cancelReason': cancelReason,
+        'cancelledBy': cancelledBy,
+        'cancelledAt': cancelledAt?.toIso8601String(),
         'cashierUsername': cashierUsername,
       };
 
@@ -531,13 +582,21 @@ class PosOrder {
         customerPhone: json['customerPhone'] as String? ?? '',
         customerAddress: json['customerAddress'] as String? ?? '',
         driverName: json['driverName'] as String? ?? '',
+        kitchenNotes: json['kitchenNotes'] as String? ?? '',
         status: json['status'] as String? ?? 'مكتمل',
+        isCancelled: json['isCancelled'] as bool? ?? false,
+        cancelReason: json['cancelReason'] as String? ?? '',
+        cancelledBy: json['cancelledBy'] as String? ?? '',
+        cancelledAt: json['cancelledAt'] != null
+            ? DateTime.tryParse(json['cancelledAt'] as String)
+            : null,
         cashierUsername: json['cashierUsername'] as String? ?? 'user',
       );
 }
 
 class SaleEntry {
   final String id;
+  final String? orderId;
   final DateTime date;
   final String? menuItemId;
   final String itemName;
@@ -552,6 +611,7 @@ class SaleEntry {
 
   SaleEntry({
     required this.id,
+    this.orderId,
     required this.date,
     this.menuItemId,
     required this.itemName,
@@ -570,6 +630,7 @@ class SaleEntry {
 
   Map<String, dynamic> toJson() => {
         'id': id,
+        'orderId': orderId,
         'date': date.toIso8601String(),
         'menuItemId': menuItemId,
         'itemName': itemName,
@@ -585,6 +646,7 @@ class SaleEntry {
 
   factory SaleEntry.fromJson(Map<String, dynamic> json) => SaleEntry(
         id: json['id'] as String,
+        orderId: json['orderId'] as String?,
         date: DateTime.parse(json['date'] as String),
         menuItemId: json['menuItemId'] as String?,
         itemName: json['itemName'] as String,
@@ -973,6 +1035,9 @@ class RestaurantSettings {
   final String? logoBase64;
   final PrinterSettings printer;
   final List<CustomSalaryItem> customSalaryItems;
+  final String reportEmail;
+  final String reportFrequency; // 'daily', 'weekly', 'monthly'
+  final String cloudSyncUrl;
 
   RestaurantSettings({
     this.restaurantName = 'كشري وحلواني الأصالة',
@@ -988,6 +1053,9 @@ class RestaurantSettings {
     this.logoBase64,
     this.printer = const PrinterSettings(),
     this.customSalaryItems = const [],
+    this.reportEmail = '',
+    this.reportFrequency = 'daily',
+    this.cloudSyncUrl = '',
   });
 
   RestaurantSettings copyWith({
@@ -1005,6 +1073,9 @@ class RestaurantSettings {
     bool clearLogo = false,
     PrinterSettings? printer,
     List<CustomSalaryItem>? customSalaryItems,
+    String? reportEmail,
+    String? reportFrequency,
+    String? cloudSyncUrl,
   }) {
     return RestaurantSettings(
       restaurantName: restaurantName ?? this.restaurantName,
@@ -1024,6 +1095,9 @@ class RestaurantSettings {
       logoBase64: clearLogo ? null : (logoBase64 ?? this.logoBase64),
       printer: printer ?? this.printer,
       customSalaryItems: customSalaryItems ?? this.customSalaryItems,
+      reportEmail: reportEmail ?? this.reportEmail,
+      reportFrequency: reportFrequency ?? this.reportFrequency,
+      cloudSyncUrl: cloudSyncUrl ?? this.cloudSyncUrl,
     );
   }
 
@@ -1041,6 +1115,9 @@ class RestaurantSettings {
         'logoBase64': logoBase64,
         'printer': printer.toJson(),
         'customSalaryItems': customSalaryItems.map((e) => e.toJson()).toList(),
+        'reportEmail': reportEmail,
+        'reportFrequency': reportFrequency,
+        'cloudSyncUrl': cloudSyncUrl,
       };
 
   factory RestaurantSettings.fromJson(Map<String, dynamic> json) =>
@@ -1069,6 +1146,9 @@ class RestaurantSettings {
                     CustomSalaryItem.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             [],
+        reportEmail: json['reportEmail'] as String? ?? '',
+        reportFrequency: json['reportFrequency'] as String? ?? 'daily',
+        cloudSyncUrl: json['cloudSyncUrl'] as String? ?? '',
       );
 
   static String encodeList(List<dynamic> list) =>

@@ -33,6 +33,11 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   late TextEditingController _footerCtrl;
   late bool _autoPrint;
 
+  // Email & Cloud Sync
+  late TextEditingController _reportEmailCtrl;
+  late String _reportFreq;
+  late TextEditingController _cloudUrlCtrl;
+
   @override
   void initState() {
     super.initState();
@@ -56,6 +61,10 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     _headerCtrl = TextEditingController(text: s.printer.receiptHeader);
     _footerCtrl = TextEditingController(text: s.printer.receiptFooter);
     _autoPrint = s.printer.autoPrintReceipt;
+
+    _reportEmailCtrl = TextEditingController(text: s.reportEmail);
+    _reportFreq = s.reportFrequency;
+    _cloudUrlCtrl = TextEditingController(text: s.cloudSyncUrl);
   }
 
   @override
@@ -72,6 +81,8 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     _printerPortCtrl.dispose();
     _headerCtrl.dispose();
     _footerCtrl.dispose();
+    _reportEmailCtrl.dispose();
+    _cloudUrlCtrl.dispose();
     super.dispose();
   }
 
@@ -93,6 +104,9 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
             double.tryParse(_targetFoodCtrl.text) ?? s.targetFoodCostPercent,
         targetLaborCostPercent:
             double.tryParse(_targetLaborCtrl.text) ?? s.targetLaborCostPercent,
+        reportEmail: _reportEmailCtrl.text.trim(),
+        reportFrequency: _reportFreq,
+        cloudSyncUrl: _cloudUrlCtrl.text.trim(),
         printer: s.printer.copyWith(
           printerType: _printerType,
           printerName: _printerNameCtrl.text.trim(),
@@ -107,8 +121,8 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(widget.state.isAr
-            ? 'تم حفظ الإعدادات والطابعة بنجاح'
-            : 'Settings & Printer saved'),
+            ? 'تم حفظ الإعدادات والطابعة والسحابة بنجاح'
+            : 'Settings, Printer & Cloud saved'),
       ),
     );
   }
@@ -116,7 +130,9 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   String _roleLabel(UserRole r, bool isAr) {
     switch (r) {
       case UserRole.admin:
-        return isAr ? 'أدمن (مدير)' : 'Admin';
+        return isAr ? 'أدمن عام (صلاحية كاملة)' : 'Super Admin';
+      case UserRole.subAdmin:
+        return isAr ? 'أدمن فرعي (صلاحيات محددة)' : 'Sub-Admin';
       case UserRole.hr:
         return isAr ? 'اتش ار (HR)' : 'HR Manager';
       case UserRole.user:
@@ -533,6 +549,114 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         ),
         const SizedBox(height: 16),
 
+        // 3.5 Auto-Report Email & Cloud Storage Link
+        Text(
+          isAr
+              ? 'التقارير التلقائية والذاكرة السحابية (Online)'
+              : 'Auto-Reports Email & Cloud Storage',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: _reportEmailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        decoration: InputDecoration(
+                          labelText: isAr
+                              ? 'إيميل إرسال التقارير التلقائي'
+                              : 'Auto-Report Email',
+                          prefixIcon: const Icon(Icons.email_outlined),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: DropdownButtonFormField<String>(
+                        initialValue: _reportFreq,
+                        decoration: InputDecoration(
+                          labelText: isAr ? 'التكرار' : 'Schedule',
+                        ),
+                        items: [
+                          DropdownMenuItem(
+                              value: 'daily',
+                              child: Text(isAr ? 'يومي' : 'Daily')),
+                          DropdownMenuItem(
+                              value: 'weekly',
+                              child: Text(isAr ? 'أسبوعي' : 'Weekly')),
+                          DropdownMenuItem(
+                              value: 'monthly',
+                              child: Text(isAr ? 'شهري' : 'Monthly')),
+                        ],
+                        onChanged: (v) {
+                          if (v != null) setState(() => _reportFreq = v);
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _cloudUrlCtrl,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: isAr
+                        ? 'رابط الذاكرة السحابية (Cloud Sync URL)'
+                        : 'Cloud Storage Sync URL',
+                    hintText: 'https://...',
+                    prefixIcon: const Icon(Icons.cloud_upload_outlined),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          _saveSettings();
+                        },
+                        icon: const Icon(Icons.save_outlined, size: 17),
+                        label: Text(
+                          isAr ? 'حفظ الروابط' : 'Save Links',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () async {
+                          _saveSettings();
+                          final msg = await widget.state.syncToCloud();
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(msg)),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.cloud_sync, size: 17),
+                        label: Text(
+                          isAr ? 'مزامنة سحابية الآن' : 'Sync Cloud Now',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
         // 4. Custom Salary Check Items (بنود مخصصة لشيك الراتب)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -740,7 +864,13 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     ),
                     DropdownMenuItem(
                       value: UserRole.admin,
-                      child: Text(isAr ? 'أدمن (مدير كامل)' : 'Admin'),
+                      child: Text(isAr ? 'أدمن عام (صلاحية كاملة)' : 'Super Admin'),
+                    ),
+                    DropdownMenuItem(
+                      value: UserRole.subAdmin,
+                      child: Text(isAr
+                          ? 'أدمن فرعي (أقل في الصلاحيات)'
+                          : 'Sub-Admin'),
                     ),
                   ],
                   onChanged: (v) {
@@ -750,9 +880,11 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         if (existing == null) {
                           perms = v == UserRole.admin
                               ? UserPermissions.adminDefaults()
-                              : (v == UserRole.hr
-                                  ? UserPermissions.hrDefaults()
-                                  : UserPermissions.cashierDefaults());
+                              : (v == UserRole.subAdmin
+                                  ? UserPermissions.subAdminDefaults()
+                                  : (v == UserRole.hr
+                                      ? UserPermissions.hrDefaults()
+                                      : UserPermissions.cashierDefaults()));
                         }
                       });
                     }
@@ -778,6 +910,24 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                   value: perms.canApplyDiscount,
                   onChanged: (v) =>
                       setS(() => perms = perms.copyWith(canApplyDiscount: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'عرض سجل الأوردرات' : 'View Order List'),
+                  value: perms.canViewOrders,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canViewOrders: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr
+                      ? 'إلغاء الأوردرات من المبيعات'
+                      : 'Cancel Orders'),
+                  value: perms.canCancelOrders,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canCancelOrders: v)),
                 ),
                 CheckboxListTile(
                   dense: true,
