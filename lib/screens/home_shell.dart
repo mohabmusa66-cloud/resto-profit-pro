@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import '../models/app_models.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'admin_settings_screen.dart';
 import 'analytics_screen.dart';
 import 'dashboard_screen.dart';
+import 'hr_screen.dart';
 import 'menu_recipes_screen.dart';
 import 'operations_screen.dart';
 import 'pnl_screen.dart';
@@ -22,29 +24,129 @@ class _HomeShellState extends State<HomeShell> {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = widget.state.isAdmin;
     final isAr = widget.state.isAr;
     final user = widget.state.currentUser!;
+    final isAdmin = widget.state.isAdmin;
+    final isHr = widget.state.isHr;
+    final perms = widget.state.perms;
 
-    final adminPages = [
-      DashboardScreen(
-        state: widget.state,
-        onNavigate: (i) => setState(() => _index = i),
-      ),
-      PnLScreen(state: widget.state),
-      MenuRecipesScreen(state: widget.state),
-      OperationsScreen(state: widget.state),
-      AnalyticsAndSettingsHub(state: widget.state),
-    ];
+    late List<Widget> pages;
+    late List<NavigationDestination> navItems;
 
-    final userPages = [
-      UserPosScreen(state: widget.state),
-      OperationsScreen(state: widget.state, userOnlyMode: true),
-      MenuRecipesScreen(state: widget.state, readOnlyPriceList: true),
-    ];
+    if (isAdmin) {
+      pages = [
+        DashboardScreen(
+          state: widget.state,
+          onNavigate: (i) => setState(() => _index = i),
+        ),
+        PnLScreen(state: widget.state),
+        MenuRecipesScreen(state: widget.state),
+        HrScreen(state: widget.state),
+        AnalyticsAndSettingsHub(state: widget.state),
+      ];
+      navItems = [
+        NavigationDestination(
+          icon: const Icon(Icons.dashboard_outlined),
+          selectedIcon: const Icon(Icons.dashboard),
+          label: isAr ? 'الرئيسية' : 'Home',
+        ),
+        NavigationDestination(
+          icon: const Icon(Icons.assessment_outlined),
+          selectedIcon: const Icon(Icons.assessment),
+          label: isAr ? 'P&L' : 'P&L',
+        ),
+        NavigationDestination(
+          icon: const Icon(Icons.restaurant_menu_outlined),
+          selectedIcon: const Icon(Icons.restaurant_menu),
+          label: isAr ? 'المنيو' : 'Menu',
+        ),
+        NavigationDestination(
+          icon: const Icon(Icons.badge_outlined),
+          selectedIcon: const Icon(Icons.badge),
+          label: isAr ? 'HR' : 'HR',
+        ),
+        NavigationDestination(
+          icon: const Icon(Icons.insights_outlined),
+          selectedIcon: const Icon(Icons.insights),
+          label: isAr ? 'الإعدادات' : 'Settings',
+        ),
+      ];
+    } else if (isHr) {
+      pages = [
+        HrScreen(state: widget.state),
+      ];
+      navItems = [
+        NavigationDestination(
+          icon: const Icon(Icons.badge_outlined),
+          selectedIcon: const Icon(Icons.badge),
+          label: isAr ? 'الموارد البشرية (HR)' : 'HR Management',
+        ),
+      ];
+    } else {
+      // User / Cashier / Call Center Role (permission-aware)
+      pages = [];
+      navItems = [];
 
-    final pages = isAdmin ? adminPages : userPages;
+      if (perms.canAccessPOS) {
+        pages.add(UserPosScreen(state: widget.state));
+        navItems.add(NavigationDestination(
+          icon: const Icon(Icons.point_of_sale_outlined),
+          selectedIcon: const Icon(Icons.point_of_sale),
+          label: isAr ? 'الكاشير' : 'POS',
+        ));
+      }
+      if (perms.canLogWaste || perms.canLogPettyCash) {
+        pages.add(OperationsScreen(state: widget.state, userOnlyMode: true));
+        navItems.add(NavigationDestination(
+          icon: const Icon(Icons.delete_sweep_outlined),
+          selectedIcon: const Icon(Icons.delete_sweep),
+          label: isAr ? 'الهالك والمصروف' : 'Waste & Cash',
+        ));
+      }
+      if (perms.canViewMenu) {
+        pages.add(MenuRecipesScreen(
+          state: widget.state,
+          readOnlyPriceList: !perms.canEditMenu,
+        ));
+        navItems.add(NavigationDestination(
+          icon: const Icon(Icons.menu_book_outlined),
+          selectedIcon: const Icon(Icons.menu_book),
+          label: isAr ? 'القائمة' : 'Menu',
+        ));
+      }
+      if (perms.canViewPnL) {
+        pages.add(PnLScreen(state: widget.state));
+        navItems.add(NavigationDestination(
+          icon: const Icon(Icons.assessment_outlined),
+          selectedIcon: const Icon(Icons.assessment),
+          label: isAr ? 'P&L' : 'P&L',
+        ));
+      }
+      if (perms.canManageHR) {
+        pages.add(HrScreen(state: widget.state));
+        navItems.add(NavigationDestination(
+          icon: const Icon(Icons.badge_outlined),
+          selectedIcon: const Icon(Icons.badge),
+          label: isAr ? 'HR' : 'HR',
+        ));
+      }
+      if (pages.isEmpty) {
+        pages.add(UserPosScreen(state: widget.state));
+        navItems.add(NavigationDestination(
+          icon: const Icon(Icons.point_of_sale_outlined),
+          selectedIcon: const Icon(Icons.point_of_sale),
+          label: isAr ? 'الكاشير' : 'POS',
+        ));
+      }
+    }
+
     if (_index >= pages.length) _index = 0;
+
+    final roleBadge = user.role == UserRole.admin
+        ? (isAr ? 'مدير النظام' : 'Admin')
+        : (user.role == UserRole.hr
+            ? (isAr ? 'مسؤول HR' : 'HR')
+            : (isAr ? 'كاشير / كول سنتر' : 'Cashier'));
 
     return Scaffold(
       appBar: AppBar(
@@ -56,7 +158,7 @@ class _HomeShellState extends State<HomeShell> {
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
             ),
             Text(
-              '${user.fullName} • ${isAdmin ? (isAr ? 'مدير النظام' : 'Admin') : (isAr ? 'مستخدم / كاشير' : 'Staff User')}',
+              '${user.fullName} • $roleBadge',
               style: const TextStyle(fontSize: 11, color: Colors.white70),
             ),
           ],
@@ -75,55 +177,13 @@ class _HomeShellState extends State<HomeShell> {
         ],
       ),
       body: pages[_index],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        destinations: isAdmin
-            ? [
-                NavigationDestination(
-                  icon: const Icon(Icons.dashboard_outlined),
-                  selectedIcon: const Icon(Icons.dashboard),
-                  label: isAr ? 'الرئيسية' : 'Home',
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.assessment_outlined),
-                  selectedIcon: const Icon(Icons.assessment),
-                  label: isAr ? 'P&L' : 'P&L',
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.restaurant_menu_outlined),
-                  selectedIcon: const Icon(Icons.restaurant_menu),
-                  label: isAr ? 'المنيو' : 'Menu',
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.receipt_long_outlined),
-                  selectedIcon: const Icon(Icons.receipt_long),
-                  label: isAr ? 'العمليات' : 'Ops',
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.insights_outlined),
-                  selectedIcon: const Icon(Icons.insights),
-                  label: isAr ? 'التحليلات' : 'Insights',
-                ),
-              ]
-            : [
-                NavigationDestination(
-                  icon: const Icon(Icons.point_of_sale_outlined),
-                  selectedIcon: const Icon(Icons.point_of_sale),
-                  label: isAr ? 'الكاشير' : 'POS',
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.delete_sweep_outlined),
-                  selectedIcon: const Icon(Icons.delete_sweep),
-                  label: isAr ? 'الهالك والمصروف' : 'Waste & Cash',
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.menu_book_outlined),
-                  selectedIcon: const Icon(Icons.menu_book),
-                  label: isAr ? 'القائمة' : 'Menu',
-                ),
-              ],
-      ),
+      bottomNavigationBar: navItems.length > 1
+          ? NavigationBar(
+              selectedIndex: _index,
+              onDestinationSelected: (i) => setState(() => _index = i),
+              destinations: navItems,
+            )
+          : null,
     );
   }
 }
@@ -144,7 +204,7 @@ class _AnalyticsAndSettingsHubState extends State<AnalyticsAndSettingsHub>
   @override
   void initState() {
     super.initState();
-    _tab = TabController(length: 2, vsync: this);
+    _tab = TabController(length: 3, vsync: this);
   }
 
   @override
@@ -168,11 +228,15 @@ class _AnalyticsAndSettingsHubState extends State<AnalyticsAndSettingsHub>
             tabs: [
               Tab(
                 icon: const Icon(Icons.auto_graph, size: 18),
-                text: isAr ? 'تحليلات ذكية ومحاكي' : 'Smart Analytics',
+                text: isAr ? 'تحليلات ذكية' : 'Analytics',
+              ),
+              Tab(
+                icon: const Icon(Icons.receipt_long, size: 18),
+                text: isAr ? 'المبيعات والمصاريف' : 'Operations',
               ),
               Tab(
                 icon: const Icon(Icons.manage_accounts, size: 18),
-                text: isAr ? 'المستخدمين والإعدادات' : 'Users & Settings',
+                text: isAr ? 'الحسابات والطابعة' : 'Users & Printer',
               ),
             ],
           ),
@@ -182,6 +246,7 @@ class _AnalyticsAndSettingsHubState extends State<AnalyticsAndSettingsHub>
             controller: _tab,
             children: [
               AnalyticsScreen(state: widget.state),
+              OperationsScreen(state: widget.state),
               AdminSettingsScreen(state: widget.state),
             ],
           ),

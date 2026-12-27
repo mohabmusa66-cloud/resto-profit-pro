@@ -185,20 +185,28 @@ class _LoginScreenState extends State<LoginScreen> {
                                         _quickLogin('admin', '123'),
                                     icon: const Icon(
                                         Icons.admin_panel_settings,
-                                        size: 18),
-                                    label: Text(isAr
-                                        ? 'أدمن (admin)'
-                                        : 'Admin'),
+                                        size: 16),
+                                    label: Text(isAr ? 'أدمن' : 'Admin',
+                                        style: const TextStyle(fontSize: 12)),
                                   ),
                                 ),
-                                const SizedBox(width: 10),
+                                const SizedBox(width: 6),
                                 Expanded(
                                   child: OutlinedButton.icon(
                                     onPressed: () => _quickLogin('user', '123'),
                                     icon: const Icon(Icons.point_of_sale,
-                                        size: 18),
-                                    label: Text(
-                                        isAr ? 'يوزر (user)' : 'User'),
+                                        size: 16),
+                                    label: Text(isAr ? 'كاشير' : 'POS',
+                                        style: const TextStyle(fontSize: 12)),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => _quickLogin('hr', '123'),
+                                    icon: const Icon(Icons.badge, size: 16),
+                                    label: Text(isAr ? 'اتش ار' : 'HR',
+                                        style: const TextStyle(fontSize: 12)),
                                   ),
                                 ),
                               ],
@@ -206,8 +214,8 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: 6),
                             Text(
                               isAr
-                                  ? 'كلمة المرور الافتراضية للحسابين: 123'
-                                  : 'Default password for both: 123',
+                                  ? 'كلمة المرور الافتراضية للحسابات (admin / user / hr): 123'
+                                  : 'Default password for all (admin / user / hr): 123',
                               style: TextStyle(
                                   color: Colors.grey.shade500, fontSize: 11),
                               textAlign: TextAlign.center,

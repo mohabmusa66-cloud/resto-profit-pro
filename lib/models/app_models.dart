@@ -1,8 +1,14 @@
 import 'dart:convert';
 
-enum UserRole { admin, user }
+enum UserRole { admin, user, hr }
 
-enum SalesChannel { dineIn, takeaway, deliveryApp, ownDelivery, catering }
+enum SalesChannel { dineIn, takeaway, delivery, callCenter, deliveryApp }
+
+enum PaymentMethod { cash, card, wallet }
+
+enum AttendanceStatus { present, late, absent, halfDay }
+
+enum HrTxType { withdrawal, deduction, bonus }
 
 enum ExpenseCategory {
   cogsPurchase,
@@ -22,12 +28,151 @@ enum ExpenseCategory {
 
 enum TimePeriod { today, week, month, all }
 
+class UserPermissions {
+  final bool canAccessPOS;
+  final bool canApplyDiscount;
+  final bool canLogWaste;
+  final bool canLogPettyCash;
+  final bool canViewMenu;
+  final bool canEditMenu;
+  final bool canViewPnL;
+  final bool canEditExpenses;
+  final bool canManageHR;
+  final bool canManageUsers;
+  final bool canConfigurePrinter;
+
+  const UserPermissions({
+    this.canAccessPOS = false,
+    this.canApplyDiscount = false,
+    this.canLogWaste = false,
+    this.canLogPettyCash = false,
+    this.canViewMenu = true,
+    this.canEditMenu = false,
+    this.canViewPnL = false,
+    this.canEditExpenses = false,
+    this.canManageHR = false,
+    this.canManageUsers = false,
+    this.canConfigurePrinter = false,
+  });
+
+  factory UserPermissions.adminDefaults() => const UserPermissions(
+        canAccessPOS: true,
+        canApplyDiscount: true,
+        canLogWaste: true,
+        canLogPettyCash: true,
+        canViewMenu: true,
+        canEditMenu: true,
+        canViewPnL: true,
+        canEditExpenses: true,
+        canManageHR: true,
+        canManageUsers: true,
+        canConfigurePrinter: true,
+      );
+
+  factory UserPermissions.cashierDefaults() => const UserPermissions(
+        canAccessPOS: true,
+        canApplyDiscount: true,
+        canLogWaste: true,
+        canLogPettyCash: true,
+        canViewMenu: true,
+        canEditMenu: false,
+        canViewPnL: false,
+        canEditExpenses: false,
+        canManageHR: false,
+        canManageUsers: false,
+        canConfigurePrinter: false,
+      );
+
+  factory UserPermissions.hrDefaults() => const UserPermissions(
+        canAccessPOS: false,
+        canApplyDiscount: false,
+        canLogWaste: false,
+        canLogPettyCash: false,
+        canViewMenu: false,
+        canEditMenu: false,
+        canViewPnL: false,
+        canEditExpenses: false,
+        canManageHR: true,
+        canManageUsers: false,
+        canConfigurePrinter: false,
+      );
+
+  UserPermissions copyWith({
+    bool? canAccessPOS,
+    bool? canApplyDiscount,
+    bool? canLogWaste,
+    bool? canLogPettyCash,
+    bool? canViewMenu,
+    bool? canEditMenu,
+    bool? canViewPnL,
+    bool? canEditExpenses,
+    bool? canManageHR,
+    bool? canManageUsers,
+    bool? canConfigurePrinter,
+  }) {
+    return UserPermissions(
+      canAccessPOS: canAccessPOS ?? this.canAccessPOS,
+      canApplyDiscount: canApplyDiscount ?? this.canApplyDiscount,
+      canLogWaste: canLogWaste ?? this.canLogWaste,
+      canLogPettyCash: canLogPettyCash ?? this.canLogPettyCash,
+      canViewMenu: canViewMenu ?? this.canViewMenu,
+      canEditMenu: canEditMenu ?? this.canEditMenu,
+      canViewPnL: canViewPnL ?? this.canViewPnL,
+      canEditExpenses: canEditExpenses ?? this.canEditExpenses,
+      canManageHR: canManageHR ?? this.canManageHR,
+      canManageUsers: canManageUsers ?? this.canManageUsers,
+      canConfigurePrinter: canConfigurePrinter ?? this.canConfigurePrinter,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'canAccessPOS': canAccessPOS,
+        'canApplyDiscount': canApplyDiscount,
+        'canLogWaste': canLogWaste,
+        'canLogPettyCash': canLogPettyCash,
+        'canViewMenu': canViewMenu,
+        'canEditMenu': canEditMenu,
+        'canViewPnL': canViewPnL,
+        'canEditExpenses': canEditExpenses,
+        'canManageHR': canManageHR,
+        'canManageUsers': canManageUsers,
+        'canConfigurePrinter': canConfigurePrinter,
+      };
+
+  factory UserPermissions.fromJson(Map<String, dynamic>? json, UserRole role) {
+    if (json == null) {
+      switch (role) {
+        case UserRole.admin:
+          return UserPermissions.adminDefaults();
+        case UserRole.hr:
+          return UserPermissions.hrDefaults();
+        case UserRole.user:
+          return UserPermissions.cashierDefaults();
+      }
+    }
+    return UserPermissions(
+      canAccessPOS: json['canAccessPOS'] as bool? ?? false,
+      canApplyDiscount: json['canApplyDiscount'] as bool? ?? false,
+      canLogWaste: json['canLogWaste'] as bool? ?? false,
+      canLogPettyCash: json['canLogPettyCash'] as bool? ?? false,
+      canViewMenu: json['canViewMenu'] as bool? ?? true,
+      canEditMenu: json['canEditMenu'] as bool? ?? false,
+      canViewPnL: json['canViewPnL'] as bool? ?? false,
+      canEditExpenses: json['canEditExpenses'] as bool? ?? false,
+      canManageHR: json['canManageHR'] as bool? ?? false,
+      canManageUsers: json['canManageUsers'] as bool? ?? false,
+      canConfigurePrinter: json['canConfigurePrinter'] as bool? ?? false,
+    );
+  }
+}
+
 class AppUser {
   final String id;
   final String username;
   final String password;
   final String fullName;
   final UserRole role;
+  final UserPermissions permissions;
   final bool isActive;
 
   AppUser({
@@ -36,14 +181,21 @@ class AppUser {
     required this.password,
     required this.fullName,
     required this.role,
+    UserPermissions? permissions,
     this.isActive = true,
-  });
+  }) : permissions = permissions ??
+            (role == UserRole.admin
+                ? UserPermissions.adminDefaults()
+                : (role == UserRole.hr
+                    ? UserPermissions.hrDefaults()
+                    : UserPermissions.cashierDefaults()));
 
   AppUser copyWith({
     String? username,
     String? password,
     String? fullName,
     UserRole? role,
+    UserPermissions? permissions,
     bool? isActive,
   }) {
     return AppUser(
@@ -52,6 +204,7 @@ class AppUser {
       password: password ?? this.password,
       fullName: fullName ?? this.fullName,
       role: role ?? this.role,
+      permissions: permissions ?? this.permissions,
       isActive: isActive ?? this.isActive,
     );
   }
@@ -62,26 +215,32 @@ class AppUser {
         'password': password,
         'fullName': fullName,
         'role': role.name,
+        'permissions': permissions.toJson(),
         'isActive': isActive,
       };
 
-  factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
-        id: json['id'] as String,
-        username: json['username'] as String,
-        password: json['password'] as String,
-        fullName: json['fullName'] as String,
-        role: UserRole.values.firstWhere(
-          (e) => e.name == json['role'],
-          orElse: () => UserRole.user,
-        ),
-        isActive: json['isActive'] as bool? ?? true,
-      );
+  factory AppUser.fromJson(Map<String, dynamic> json) {
+    final role = UserRole.values.firstWhere(
+      (e) => e.name == json['role'],
+      orElse: () => UserRole.user,
+    );
+    return AppUser(
+      id: json['id'] as String,
+      username: json['username'] as String,
+      password: json['password'] as String,
+      fullName: json['fullName'] as String,
+      role: role,
+      permissions: UserPermissions.fromJson(
+          json['permissions'] as Map<String, dynamic>?, role),
+      isActive: json['isActive'] as bool? ?? true,
+    );
+  }
 }
 
 class Ingredient {
   final String id;
   final String name;
-  final String unit; // كجم، لتر، قطعة، جرام
+  final String unit;
   final double costPerUnit;
   final double stockQuantity;
   final double minStockAlert;
@@ -133,7 +292,7 @@ class Ingredient {
 
 class RecipeComponent {
   final String ingredientId;
-  final double quantity; // in ingredient's unit
+  final double quantity;
 
   RecipeComponent({
     required this.ingredientId,
@@ -155,12 +314,12 @@ class RecipeComponent {
 class MenuItem {
   final String id;
   final String name;
-  final String category;
+  final String category; // كشري، طواجن، مشروبات، أصناف جانبية، حلو
   final double sellingPrice;
   final double packagingCost;
-  final double wastePercent; // e.g. 5.0 for 5% prep/cooking loss
+  final double wastePercent;
   final List<RecipeComponent> recipe;
-  final double manualCostOverride; // used if recipe is empty
+  final double manualCostOverride;
   final bool isAvailable;
 
   MenuItem({
@@ -243,6 +402,137 @@ class MenuItem {
       );
 }
 
+class OrderLineItem {
+  final String menuItemId;
+  final String itemName;
+  final int quantity;
+  final double unitPrice;
+  final double unitCost;
+
+  OrderLineItem({
+    required this.menuItemId,
+    required this.itemName,
+    required this.quantity,
+    required this.unitPrice,
+    required this.unitCost,
+  });
+
+  double get lineTotal => quantity * unitPrice;
+
+  Map<String, dynamic> toJson() => {
+        'menuItemId': menuItemId,
+        'itemName': itemName,
+        'quantity': quantity,
+        'unitPrice': unitPrice,
+        'unitCost': unitCost,
+      };
+
+  factory OrderLineItem.fromJson(Map<String, dynamic> json) => OrderLineItem(
+        menuItemId: json['menuItemId'] as String,
+        itemName: json['itemName'] as String,
+        quantity: json['quantity'] as int,
+        unitPrice: (json['unitPrice'] as num).toDouble(),
+        unitCost: (json['unitCost'] as num).toDouble(),
+      );
+}
+
+class PosOrder {
+  final String id;
+  final int orderNumber;
+  final DateTime date;
+  final List<OrderLineItem> items;
+  final SalesChannel channel;
+  final PaymentMethod paymentMethod;
+  final double subtotal;
+  final double discount;
+  final double deliveryFee;
+  final double grandTotal;
+  final double paidAmount;
+  final double changeAmount;
+  final String tableNumber;
+  final String customerName;
+  final String customerPhone;
+  final String customerAddress;
+  final String driverName;
+  final String status; // جديد، قيد التحضير، في الطريق، مكتمل
+  final String cashierUsername;
+
+  PosOrder({
+    required this.id,
+    required this.orderNumber,
+    required this.date,
+    required this.items,
+    required this.channel,
+    this.paymentMethod = PaymentMethod.cash,
+    required this.subtotal,
+    this.discount = 0,
+    this.deliveryFee = 0,
+    required this.grandTotal,
+    required this.paidAmount,
+    required this.changeAmount,
+    this.tableNumber = '',
+    this.customerName = '',
+    this.customerPhone = '',
+    this.customerAddress = '',
+    this.driverName = '',
+    this.status = 'مكتمل',
+    required this.cashierUsername,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'orderNumber': orderNumber,
+        'date': date.toIso8601String(),
+        'items': items.map((e) => e.toJson()).toList(),
+        'channel': channel.name,
+        'paymentMethod': paymentMethod.name,
+        'subtotal': subtotal,
+        'discount': discount,
+        'deliveryFee': deliveryFee,
+        'grandTotal': grandTotal,
+        'paidAmount': paidAmount,
+        'changeAmount': changeAmount,
+        'tableNumber': tableNumber,
+        'customerName': customerName,
+        'customerPhone': customerPhone,
+        'customerAddress': customerAddress,
+        'driverName': driverName,
+        'status': status,
+        'cashierUsername': cashierUsername,
+      };
+
+  factory PosOrder.fromJson(Map<String, dynamic> json) => PosOrder(
+        id: json['id'] as String,
+        orderNumber: json['orderNumber'] as int? ?? 1001,
+        date: DateTime.parse(json['date'] as String),
+        items: (json['items'] as List<dynamic>?)
+                ?.map((e) => OrderLineItem.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            [],
+        channel: SalesChannel.values.firstWhere(
+          (e) => e.name == json['channel'],
+          orElse: () => SalesChannel.dineIn,
+        ),
+        paymentMethod: PaymentMethod.values.firstWhere(
+          (e) => e.name == json['paymentMethod'],
+          orElse: () => PaymentMethod.cash,
+        ),
+        subtotal: (json['subtotal'] as num).toDouble(),
+        discount: (json['discount'] as num?)?.toDouble() ?? 0,
+        deliveryFee: (json['deliveryFee'] as num?)?.toDouble() ?? 0,
+        grandTotal: (json['grandTotal'] as num).toDouble(),
+        paidAmount: (json['paidAmount'] as num).toDouble(),
+        changeAmount: (json['changeAmount'] as num).toDouble(),
+        tableNumber: json['tableNumber'] as String? ?? '',
+        customerName: json['customerName'] as String? ?? '',
+        customerPhone: json['customerPhone'] as String? ?? '',
+        customerAddress: json['customerAddress'] as String? ?? '',
+        driverName: json['driverName'] as String? ?? '',
+        status: json['status'] as String? ?? 'مكتمل',
+        cashierUsername: json['cashierUsername'] as String? ?? 'user',
+      );
+}
+
 class SaleEntry {
   final String id;
   final DateTime date;
@@ -253,6 +543,7 @@ class SaleEntry {
   final double unitCostSnapshot;
   final double discountAmount;
   final SalesChannel channel;
+  final PaymentMethod paymentMethod;
   final String recordedBy;
   final String notes;
 
@@ -266,6 +557,7 @@ class SaleEntry {
     required this.unitCostSnapshot,
     this.discountAmount = 0,
     required this.channel,
+    this.paymentMethod = PaymentMethod.cash,
     required this.recordedBy,
     this.notes = '',
   });
@@ -283,6 +575,7 @@ class SaleEntry {
         'unitCostSnapshot': unitCostSnapshot,
         'discountAmount': discountAmount,
         'channel': channel.name,
+        'paymentMethod': paymentMethod.name,
         'recordedBy': recordedBy,
         'notes': notes,
       };
@@ -299,6 +592,10 @@ class SaleEntry {
         channel: SalesChannel.values.firstWhere(
           (e) => e.name == json['channel'],
           orElse: () => SalesChannel.dineIn,
+        ),
+        paymentMethod: PaymentMethod.values.firstWhere(
+          (e) => e.name == json['paymentMethod'],
+          orElse: () => PaymentMethod.cash,
         ),
         recordedBy: json['recordedBy'] as String? ?? 'system',
         notes: json['notes'] as String? ?? '',
@@ -396,27 +693,251 @@ class WasteEntry {
       );
 }
 
+// --- HR Module Models ---
+
+class Employee {
+  final String id;
+  final String code;
+  final String name;
+  final String jobTitle;
+  final String department; // مطبخ كشري، حلواني، صالة وكاشير، دليفري، إدارة
+  final double baseSalary;
+  final String phone;
+  final bool isActive;
+
+  Employee({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.jobTitle,
+    required this.department,
+    required this.baseSalary,
+    this.phone = '',
+    this.isActive = true,
+  });
+
+  Employee copyWith({
+    String? code,
+    String? name,
+    String? jobTitle,
+    String? department,
+    double? baseSalary,
+    String? phone,
+    bool? isActive,
+  }) {
+    return Employee(
+      id: id,
+      code: code ?? this.code,
+      name: name ?? this.name,
+      jobTitle: jobTitle ?? this.jobTitle,
+      department: department ?? this.department,
+      baseSalary: baseSalary ?? this.baseSalary,
+      phone: phone ?? this.phone,
+      isActive: isActive ?? this.isActive,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'code': code,
+        'name': name,
+        'jobTitle': jobTitle,
+        'department': department,
+        'baseSalary': baseSalary,
+        'phone': phone,
+        'isActive': isActive,
+      };
+
+  factory Employee.fromJson(Map<String, dynamic> json) => Employee(
+        id: json['id'] as String,
+        code: json['code'] as String? ?? 'EMP',
+        name: json['name'] as String,
+        jobTitle: json['jobTitle'] as String,
+        department: json['department'] as String? ?? 'صالة وكاشير',
+        baseSalary: (json['baseSalary'] as num).toDouble(),
+        phone: json['phone'] as String? ?? '',
+        isActive: json['isActive'] as bool? ?? true,
+      );
+}
+
+class AttendanceRecord {
+  final String id;
+  final String employeeId;
+  final DateTime date;
+  final AttendanceStatus status;
+  final String checkInTime;
+  final String checkOutTime;
+  final String notes;
+
+  AttendanceRecord({
+    required this.id,
+    required this.employeeId,
+    required this.date,
+    required this.status,
+    this.checkInTime = '09:00',
+    this.checkOutTime = '17:00',
+    this.notes = '',
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'employeeId': employeeId,
+        'date': date.toIso8601String(),
+        'status': status.name,
+        'checkInTime': checkInTime,
+        'checkOutTime': checkOutTime,
+        'notes': notes,
+      };
+
+  factory AttendanceRecord.fromJson(Map<String, dynamic> json) =>
+      AttendanceRecord(
+        id: json['id'] as String,
+        employeeId: json['employeeId'] as String,
+        date: DateTime.parse(json['date'] as String),
+        status: AttendanceStatus.values.firstWhere(
+          (e) => e.name == json['status'],
+          orElse: () => AttendanceStatus.present,
+        ),
+        checkInTime: json['checkInTime'] as String? ?? '09:00',
+        checkOutTime: json['checkOutTime'] as String? ?? '17:00',
+        notes: json['notes'] as String? ?? '',
+      );
+}
+
+class HrTransaction {
+  final String id;
+  final String employeeId;
+  final DateTime date;
+  final HrTxType type; // withdrawal (مسحوبات), deduction (خصم), bonus (حافز)
+  final double amount;
+  final String reason;
+  final String recordedBy;
+
+  HrTransaction({
+    required this.id,
+    required this.employeeId,
+    required this.date,
+    required this.type,
+    required this.amount,
+    required this.reason,
+    required this.recordedBy,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'employeeId': employeeId,
+        'date': date.toIso8601String(),
+        'type': type.name,
+        'amount': amount,
+        'reason': reason,
+        'recordedBy': recordedBy,
+      };
+
+  factory HrTransaction.fromJson(Map<String, dynamic> json) => HrTransaction(
+        id: json['id'] as String,
+        employeeId: json['employeeId'] as String,
+        date: DateTime.parse(json['date'] as String),
+        type: HrTxType.values.firstWhere(
+          (e) => e.name == json['type'],
+          orElse: () => HrTxType.withdrawal,
+        ),
+        amount: (json['amount'] as num).toDouble(),
+        reason: json['reason'] as String? ?? '',
+        recordedBy: json['recordedBy'] as String? ?? 'hr',
+      );
+}
+
+class PrinterSettings {
+  final String printerType; // 'system', 'network_80mm', 'network_58mm'
+  final String printerName;
+  final String printerIp;
+  final int printerPort;
+  final bool autoPrintReceipt;
+  final String receiptHeader;
+  final String receiptFooter;
+
+  const PrinterSettings({
+    this.printerType = 'system',
+    this.printerName = 'طابعة النظام الافتراضية / PDF',
+    this.printerIp = '192.168.1.100',
+    this.printerPort = 9100,
+    this.autoPrintReceipt = false,
+    this.receiptHeader = 'أهلاً بكم في كشري وحلواني الأصالة',
+    this.receiptFooter = 'شكراً لزيارتكم — نتشرف بخدمتكم دائماً',
+  });
+
+  PrinterSettings copyWith({
+    String? printerType,
+    String? printerName,
+    String? printerIp,
+    int? printerPort,
+    bool? autoPrintReceipt,
+    String? receiptHeader,
+    String? receiptFooter,
+  }) {
+    return PrinterSettings(
+      printerType: printerType ?? this.printerType,
+      printerName: printerName ?? this.printerName,
+      printerIp: printerIp ?? this.printerIp,
+      printerPort: printerPort ?? this.printerPort,
+      autoPrintReceipt: autoPrintReceipt ?? this.autoPrintReceipt,
+      receiptHeader: receiptHeader ?? this.receiptHeader,
+      receiptFooter: receiptFooter ?? this.receiptFooter,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'printerType': printerType,
+        'printerName': printerName,
+        'printerIp': printerIp,
+        'printerPort': printerPort,
+        'autoPrintReceipt': autoPrintReceipt,
+        'receiptHeader': receiptHeader,
+        'receiptFooter': receiptFooter,
+      };
+
+  factory PrinterSettings.fromJson(Map<String, dynamic>? json) {
+    if (json == null) return const PrinterSettings();
+    return PrinterSettings(
+      printerType: json['printerType'] as String? ?? 'system',
+      printerName:
+          json['printerName'] as String? ?? 'طابعة النظام الافتراضية / PDF',
+      printerIp: json['printerIp'] as String? ?? '192.168.1.100',
+      printerPort: json['printerPort'] as int? ?? 9100,
+      autoPrintReceipt: json['autoPrintReceipt'] as bool? ?? false,
+      receiptHeader:
+          json['receiptHeader'] as String? ?? 'أهلاً بكم في كشري وحلواني الأصالة',
+      receiptFooter: json['receiptFooter'] as String? ??
+          'شكراً لزيارتكم — نتشرف بخدمتكم دائماً',
+    );
+  }
+}
+
 class RestaurantSettings {
   final String restaurantName;
   final String currencySymbol;
-  final double vatPercent; // e.g., 14%
+  final double vatPercent;
   final bool pricesIncludeVat;
-  final double deliveryAppCommissionPercent; // e.g., 22%
-  final double cardPaymentFeePercent; // e.g., 1.5%
-  final double targetFoodCostPercent; // e.g., 32%
-  final double targetLaborCostPercent; // e.g., 25%
+  final double deliveryAppCommissionPercent;
+  final double defaultDeliveryFee;
+  final double cardPaymentFeePercent;
+  final double targetFoodCostPercent;
+  final double targetLaborCostPercent;
   final bool isArabic;
+  final PrinterSettings printer;
 
   RestaurantSettings({
-    this.restaurantName = 'مطعم الأصالة',
+    this.restaurantName = 'كشري وحلواني الأصالة',
     this.currencySymbol = 'ج.م',
     this.vatPercent = 14.0,
     this.pricesIncludeVat = true,
     this.deliveryAppCommissionPercent = 22.0,
+    this.defaultDeliveryFee = 20.0,
     this.cardPaymentFeePercent = 1.5,
     this.targetFoodCostPercent = 32.0,
     this.targetLaborCostPercent = 25.0,
     this.isArabic = true,
+    this.printer = const PrinterSettings(),
   });
 
   RestaurantSettings copyWith({
@@ -425,10 +946,12 @@ class RestaurantSettings {
     double? vatPercent,
     bool? pricesIncludeVat,
     double? deliveryAppCommissionPercent,
+    double? defaultDeliveryFee,
     double? cardPaymentFeePercent,
     double? targetFoodCostPercent,
     double? targetLaborCostPercent,
     bool? isArabic,
+    PrinterSettings? printer,
   }) {
     return RestaurantSettings(
       restaurantName: restaurantName ?? this.restaurantName,
@@ -437,6 +960,7 @@ class RestaurantSettings {
       pricesIncludeVat: pricesIncludeVat ?? this.pricesIncludeVat,
       deliveryAppCommissionPercent:
           deliveryAppCommissionPercent ?? this.deliveryAppCommissionPercent,
+      defaultDeliveryFee: defaultDeliveryFee ?? this.defaultDeliveryFee,
       cardPaymentFeePercent:
           cardPaymentFeePercent ?? this.cardPaymentFeePercent,
       targetFoodCostPercent:
@@ -444,6 +968,7 @@ class RestaurantSettings {
       targetLaborCostPercent:
           targetLaborCostPercent ?? this.targetLaborCostPercent,
       isArabic: isArabic ?? this.isArabic,
+      printer: printer ?? this.printer,
     );
   }
 
@@ -453,20 +978,25 @@ class RestaurantSettings {
         'vatPercent': vatPercent,
         'pricesIncludeVat': pricesIncludeVat,
         'deliveryAppCommissionPercent': deliveryAppCommissionPercent,
+        'defaultDeliveryFee': defaultDeliveryFee,
         'cardPaymentFeePercent': cardPaymentFeePercent,
         'targetFoodCostPercent': targetFoodCostPercent,
         'targetLaborCostPercent': targetLaborCostPercent,
         'isArabic': isArabic,
+        'printer': printer.toJson(),
       };
 
   factory RestaurantSettings.fromJson(Map<String, dynamic> json) =>
       RestaurantSettings(
-        restaurantName: json['restaurantName'] as String? ?? 'مطعم الأصالة',
+        restaurantName:
+            json['restaurantName'] as String? ?? 'كشري وحلواني الأصالة',
         currencySymbol: json['currencySymbol'] as String? ?? 'ج.م',
         vatPercent: (json['vatPercent'] as num?)?.toDouble() ?? 14.0,
         pricesIncludeVat: json['pricesIncludeVat'] as bool? ?? true,
         deliveryAppCommissionPercent:
             (json['deliveryAppCommissionPercent'] as num?)?.toDouble() ?? 22.0,
+        defaultDeliveryFee:
+            (json['defaultDeliveryFee'] as num?)?.toDouble() ?? 20.0,
         cardPaymentFeePercent:
             (json['cardPaymentFeePercent'] as num?)?.toDouble() ?? 1.5,
         targetFoodCostPercent:
@@ -474,6 +1004,8 @@ class RestaurantSettings {
         targetLaborCostPercent:
             (json['targetLaborCostPercent'] as num?)?.toDouble() ?? 25.0,
         isArabic: json['isArabic'] as bool? ?? true,
+        printer:
+            PrinterSettings.fromJson(json['printer'] as Map<String, dynamic>?),
       );
 
   static String encodeList(List<dynamic> list) =>

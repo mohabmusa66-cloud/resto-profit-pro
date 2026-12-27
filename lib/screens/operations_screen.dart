@@ -83,12 +83,12 @@ String channelLabel(SalesChannel ch, bool isAr) {
       return isAr ? 'صالة' : 'Dine-in';
     case SalesChannel.takeaway:
       return isAr ? 'تيك أواي' : 'Takeaway';
+    case SalesChannel.delivery:
+      return isAr ? 'دليفري' : 'Delivery';
+    case SalesChannel.callCenter:
+      return isAr ? 'كول سنتر' : 'Call Center';
     case SalesChannel.deliveryApp:
       return isAr ? 'تطبيق توصيل' : 'Delivery App';
-    case SalesChannel.ownDelivery:
-      return isAr ? 'دليفري المطعم' : 'Own Delivery';
-    case SalesChannel.catering:
-      return isAr ? 'حفلات / كاترينج' : 'Catering';
   }
 }
 

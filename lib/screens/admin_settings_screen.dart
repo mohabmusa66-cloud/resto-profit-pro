@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+import '../services/print_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
@@ -15,9 +16,19 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   late TextEditingController _nameCtrl;
   late TextEditingController _vatCtrl;
   late TextEditingController _commCtrl;
+  late TextEditingController _delivFeeCtrl;
   late TextEditingController _cardCtrl;
   late TextEditingController _targetFoodCtrl;
   late TextEditingController _targetLaborCtrl;
+
+  // Printer controllers
+  late String _printerType;
+  late TextEditingController _printerNameCtrl;
+  late TextEditingController _printerIpCtrl;
+  late TextEditingController _printerPortCtrl;
+  late TextEditingController _headerCtrl;
+  late TextEditingController _footerCtrl;
+  late bool _autoPrint;
 
   @override
   void initState() {
@@ -27,11 +38,21 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     _vatCtrl = TextEditingController(text: s.vatPercent.toString());
     _commCtrl =
         TextEditingController(text: s.deliveryAppCommissionPercent.toString());
+    _delivFeeCtrl = TextEditingController(text: s.defaultDeliveryFee.toString());
     _cardCtrl = TextEditingController(text: s.cardPaymentFeePercent.toString());
     _targetFoodCtrl =
         TextEditingController(text: s.targetFoodCostPercent.toString());
     _targetLaborCtrl =
         TextEditingController(text: s.targetLaborCostPercent.toString());
+
+    _printerType = s.printer.printerType;
+    _printerNameCtrl = TextEditingController(text: s.printer.printerName);
+    _printerIpCtrl = TextEditingController(text: s.printer.printerIp);
+    _printerPortCtrl =
+        TextEditingController(text: s.printer.printerPort.toString());
+    _headerCtrl = TextEditingController(text: s.printer.receiptHeader);
+    _footerCtrl = TextEditingController(text: s.printer.receiptFooter);
+    _autoPrint = s.printer.autoPrintReceipt;
   }
 
   @override
@@ -39,9 +60,15 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     _nameCtrl.dispose();
     _vatCtrl.dispose();
     _commCtrl.dispose();
+    _delivFeeCtrl.dispose();
     _cardCtrl.dispose();
     _targetFoodCtrl.dispose();
     _targetLaborCtrl.dispose();
+    _printerNameCtrl.dispose();
+    _printerIpCtrl.dispose();
+    _printerPortCtrl.dispose();
+    _headerCtrl.dispose();
+    _footerCtrl.dispose();
     super.dispose();
   }
 
@@ -55,20 +82,43 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         vatPercent: double.tryParse(_vatCtrl.text) ?? s.vatPercent,
         deliveryAppCommissionPercent:
             double.tryParse(_commCtrl.text) ?? s.deliveryAppCommissionPercent,
+        defaultDeliveryFee:
+            double.tryParse(_delivFeeCtrl.text) ?? s.defaultDeliveryFee,
         cardPaymentFeePercent:
             double.tryParse(_cardCtrl.text) ?? s.cardPaymentFeePercent,
         targetFoodCostPercent:
             double.tryParse(_targetFoodCtrl.text) ?? s.targetFoodCostPercent,
         targetLaborCostPercent:
             double.tryParse(_targetLaborCtrl.text) ?? s.targetLaborCostPercent,
+        printer: s.printer.copyWith(
+          printerType: _printerType,
+          printerName: _printerNameCtrl.text.trim(),
+          printerIp: _printerIpCtrl.text.trim(),
+          printerPort: int.tryParse(_printerPortCtrl.text) ?? 9100,
+          autoPrintReceipt: _autoPrint,
+          receiptHeader: _headerCtrl.text.trim(),
+          receiptFooter: _footerCtrl.text.trim(),
+        ),
       ),
     );
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-            widget.state.isAr ? 'تم حفظ الإعدادات بنجاح' : 'Settings saved'),
+        content: Text(widget.state.isAr
+            ? 'تم حفظ الإعدادات والطابعة بنجاح'
+            : 'Settings & Printer saved'),
       ),
     );
+  }
+
+  String _roleLabel(UserRole r, bool isAr) {
+    switch (r) {
+      case UserRole.admin:
+        return isAr ? 'أدمن (مدير)' : 'Admin';
+      case UserRole.hr:
+        return isAr ? 'اتش ار (HR)' : 'HR Manager';
+      case UserRole.user:
+        return isAr ? 'يوزر (كاشير/كول سنتر)' : 'Cashier / User';
+    }
   }
 
   @override
@@ -79,15 +129,18 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        // Users Management Section
+        // 1. Users & Permissions Management
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              isAr
-                  ? 'إدارة الحسابات والصلاحيات (Admin / User)'
-                  : 'Users & Roles',
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            Expanded(
+              child: Text(
+                isAr
+                    ? 'إدارة الحسابات والصلاحيات وكلمات المرور'
+                    : 'Users, Permissions & Passwords',
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
             ),
             TextButton.icon(
               onPressed: () => _showUserDialog(context),
@@ -103,23 +156,39 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 leading: CircleAvatar(
                   backgroundColor: u.role == UserRole.admin
                       ? AppTheme.primary.withValues(alpha: 0.15)
-                      : Colors.amber.shade100,
+                      : (u.role == UserRole.hr
+                          ? Colors.indigo.shade100
+                          : Colors.amber.shade100),
                   child: Icon(
                     u.role == UserRole.admin
                         ? Icons.admin_panel_settings
-                        : Icons.person,
+                        : (u.role == UserRole.hr
+                            ? Icons.badge
+                            : Icons.point_of_sale),
                     color: u.role == UserRole.admin
                         ? AppTheme.primary
-                        : AppTheme.accent,
+                        : (u.role == UserRole.hr
+                            ? Colors.indigo
+                            : AppTheme.accent),
                   ),
                 ),
                 title: Text(u.fullName,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(
-                    '${u.username} • ${u.role == UserRole.admin ? (isAr ? 'أدمن (صلاحية كاملة)' : 'Admin') : (isAr ? 'يوزر (كاشير/وردية)' : 'User')}'),
+                subtitle: Text('${u.username} • ${_roleLabel(u.role, isAr)}'),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    IconButton(
+                      tooltip: isAr ? 'تغيير الباسورد' : 'Change Password',
+                      icon: const Icon(Icons.key_outlined, size: 20),
+                      onPressed: () => _showChangePasswordDialog(context, u),
+                    ),
+                    IconButton(
+                      tooltip: isAr ? 'تعديل الصلاحيات' : 'Edit Permissions',
+                      icon: const Icon(Icons.tune, size: 20),
+                      onPressed: () =>
+                          _showUserDialog(context, existing: u),
+                    ),
                     Switch(
                       value: u.isActive,
                       onChanged: (val) =>
@@ -128,7 +197,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     if (u.id != widget.state.currentUser?.id)
                       IconButton(
                         icon: const Icon(Icons.delete_outline,
-                            color: AppTheme.lossRed),
+                            color: AppTheme.lossRed, size: 20),
                         onPressed: () => widget.state.deleteUser(u.id),
                       ),
                   ],
@@ -137,7 +206,142 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
             )),
         const SizedBox(height: 16),
 
-        // Restaurant Financial Settings
+        // 2. Printer Configuration (تحديد الطابعة)
+        Text(
+          isAr
+              ? 'إعدادات الطابعة وطباعة الريسيت (Printer)'
+              : 'Printer & Receipt Configuration',
+          style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: _printerType,
+                  decoration: InputDecoration(
+                    labelText: isAr ? 'نوع الطابعة' : 'Printer Type',
+                    prefixIcon: const Icon(Icons.print),
+                  ),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'system',
+                      child: Text(isAr
+                          ? 'طابعة النظام / بلوتوث / PDF (افتراضي)'
+                          : 'System Printer / Bluetooth / PDF'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'network_80mm',
+                      child: Text(isAr
+                          ? 'طابعة كاشير شبكة WiFi/LAN (80mm)'
+                          : 'Network Thermal 80mm'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'network_58mm',
+                      child: Text(isAr
+                          ? 'طابعة كاشير شبكة WiFi/LAN (58mm)'
+                          : 'Network Thermal 58mm'),
+                    ),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => _printerType = v);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _printerNameCtrl,
+                  decoration: InputDecoration(
+                      labelText: isAr ? 'اسم الطابعة' : 'Printer Name'),
+                ),
+                if (_printerType.startsWith('network_')) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: _printerIpCtrl,
+                          decoration: const InputDecoration(
+                              labelText: 'IP Address (e.g. 192.168.1.100)'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _printerPortCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Port'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    isAr
+                        ? 'طباعة الريسيت تلقائياً بعد تأكيد الطلب'
+                        : 'Auto-print receipt on checkout',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                  value: _autoPrint,
+                  onChanged: (v) => setState(() => _autoPrint = v),
+                ),
+                TextField(
+                  controller: _headerCtrl,
+                  decoration: InputDecoration(
+                      labelText: isAr ? 'ترويسة الريسيت' : 'Receipt Header'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _footerCtrl,
+                  decoration: InputDecoration(
+                      labelText: isAr ? 'رسالة أسفل الريسيت' : 'Receipt Footer'),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    _saveSettings();
+                    final dummyOrder = PosOrder(
+                      id: 'test',
+                      orderNumber: 9999,
+                      date: DateTime.now(),
+                      items: [
+                        OrderLineItem(
+                          menuItemId: 'test',
+                          itemName: 'كشري وسط (تجربة طباعة)',
+                          quantity: 1,
+                          unitPrice: 55,
+                          unitCost: 20,
+                        ),
+                      ],
+                      channel: SalesChannel.dineIn,
+                      subtotal: 55,
+                      grandTotal: 55,
+                      paidAmount: 100,
+                      changeAmount: 45,
+                      tableNumber: '1',
+                      cashierUsername: widget.state.currentUser?.username ?? 'admin',
+                    );
+                    await PrintService.printPosReceipt(
+                      order: dummyOrder,
+                      settings: widget.state.settings,
+                    );
+                  },
+                  icon: const Icon(Icons.print_outlined),
+                  label: Text(isAr ? 'تجربة الطباعة الآن' : 'Test Print'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // 3. Restaurant Financial Settings
         Text(
           isAr ? 'إعدادات المطعم والضرائب' : 'Restaurant & Tax Settings',
           style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
@@ -196,6 +400,31 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                   ],
                 ),
                 const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _delivFeeCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                            labelText:
+                                isAr ? 'رسوم التوصيل الافتراضية' : 'Delivery Fee'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextField(
+                        controller: _cardCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                            labelText: isAr
+                                ? 'عمولة الفيزا %'
+                                : 'Card Fee %'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(
@@ -232,22 +461,13 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _cardCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                      labelText: isAr
-                          ? 'عمولة ماكينات الدفع الإلكتروني %'
-                          : 'Card Fee %'),
-                ),
                 const SizedBox(height: 14),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     onPressed: _saveSettings,
                     icon: const Icon(Icons.save),
-                    label: Text(isAr ? 'حفظ الإعدادات' : 'Save Settings'),
+                    label: Text(isAr ? 'حفظ جميع الإعدادات' : 'Save Settings'),
                   ),
                 ),
               ],
@@ -304,21 +524,68 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     );
   }
 
-  void _showUserDialog(BuildContext context) {
+  void _showChangePasswordDialog(BuildContext context, AppUser user) {
     final isAr = widget.state.isAr;
-    final nameCtrl = TextEditingController();
-    final userCtrl = TextEditingController();
-    final passCtrl = TextEditingController(text: '123');
-    UserRole role = UserRole.user;
+    final passCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${isAr ? 'تغيير كلمة مرور:' : 'Change Password:'} ${user.username}'),
+        content: TextField(
+          controller: passCtrl,
+          obscureText: true,
+          autofocus: true,
+          decoration: InputDecoration(
+              labelText: isAr ? 'كلمة المرور الجديدة' : 'New Password'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (passCtrl.text.trim().isEmpty) return;
+              await widget.state.changePassword(user.id, passCtrl.text.trim());
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(isAr
+                        ? 'تم تحديث كلمة المرور بنجاح'
+                        : 'Password updated'),
+                  ),
+                );
+              }
+            },
+            child: Text(isAr ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showUserDialog(BuildContext context, {AppUser? existing}) {
+    final isAr = widget.state.isAr;
+    final nameCtrl = TextEditingController(text: existing?.fullName ?? '');
+    final userCtrl = TextEditingController(text: existing?.username ?? '');
+    final passCtrl =
+        TextEditingController(text: existing?.password ?? '123');
+    UserRole role = existing?.role ?? UserRole.user;
+    UserPermissions perms =
+        existing?.permissions ?? UserPermissions.cashierDefaults();
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setS) => AlertDialog(
-          title: Text(isAr ? 'إضافة حساب جديد' : 'Add Account'),
+          title: Text(existing == null
+              ? (isAr ? 'إضافة حساب وصلاحيات' : 'Add User & Permissions')
+              : (isAr ? 'تعديل المستخدم والصلاحيات' : 'Edit User & Permissions')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextField(
                   controller: nameCtrl,
@@ -340,12 +607,16 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 const SizedBox(height: 8),
                 DropdownButtonFormField<UserRole>(
                   initialValue: role,
-                  decoration: InputDecoration(
-                      labelText: isAr ? 'نوع الحساب' : 'Role'),
+                  decoration:
+                      InputDecoration(labelText: isAr ? 'نوع الحساب' : 'Role'),
                   items: [
                     DropdownMenuItem(
                       value: UserRole.user,
-                      child: Text(isAr ? 'يوزر (كاشير/وردية)' : 'User'),
+                      child: Text(isAr ? 'يوزر (كاشير/كول سنتر)' : 'Cashier'),
+                    ),
+                    DropdownMenuItem(
+                      value: UserRole.hr,
+                      child: Text(isAr ? 'اتش ار (HR)' : 'HR Manager'),
                     ),
                     DropdownMenuItem(
                       value: UserRole.admin,
@@ -353,8 +624,80 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     ),
                   ],
                   onChanged: (v) {
-                    if (v != null) setS(() => role = v);
+                    if (v != null) {
+                      setS(() {
+                        role = v;
+                        if (existing == null) {
+                          perms = v == UserRole.admin
+                              ? UserPermissions.adminDefaults()
+                              : (v == UserRole.hr
+                                  ? UserPermissions.hrDefaults()
+                                  : UserPermissions.cashierDefaults());
+                        }
+                      });
+                    }
                   },
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  isAr ? 'تحديد الصلاحيات:' : 'Permissions:',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'الدخول للكاشير (POS)' : 'Access POS'),
+                  value: perms.canAccessPOS,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canAccessPOS: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'عمل خصم على الفاتورة' : 'Apply Discount'),
+                  value: perms.canApplyDiscount,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canApplyDiscount: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'تسجيل الهالك' : 'Log Waste'),
+                  value: perms.canLogWaste,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canLogWaste: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'تسجيل المصروف النثري' : 'Log Petty Cash'),
+                  value: perms.canLogPettyCash,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canLogPettyCash: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'إضافة/تعديل أصناف المنيو' : 'Edit Menu'),
+                  value: perms.canEditMenu,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canEditMenu: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'الاطلاع على P&L' : 'View P&L'),
+                  value: perms.canViewPnL,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canViewPnL: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'إدارة الموارد البشرية (HR)' : 'Manage HR'),
+                  value: perms.canManageHR,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canManageHR: v)),
                 ),
               ],
             ),
@@ -370,18 +713,23 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     userCtrl.text.trim().isEmpty) {
                   return;
                 }
-                widget.state.addUser(
-                  AppUser(
-                    id: 'u_${DateTime.now().millisecondsSinceEpoch}',
-                    username: userCtrl.text.trim(),
-                    password: passCtrl.text,
-                    fullName: nameCtrl.text.trim(),
-                    role: role,
-                  ),
+                final userObj = AppUser(
+                  id: existing?.id ??
+                      'u_${DateTime.now().millisecondsSinceEpoch}',
+                  username: userCtrl.text.trim(),
+                  password: passCtrl.text,
+                  fullName: nameCtrl.text.trim(),
+                  role: role,
+                  permissions: perms,
                 );
+                if (existing == null) {
+                  widget.state.addUser(userObj);
+                } else {
+                  widget.state.updateUser(userObj);
+                }
                 Navigator.pop(ctx);
               },
-              child: Text(isAr ? 'إضافة' : 'Add'),
+              child: Text(isAr ? 'حفظ' : 'Save'),
             ),
           ],
         ),

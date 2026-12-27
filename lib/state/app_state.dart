@@ -3,6 +3,30 @@ import '../models/app_models.dart';
 import '../services/pnl_engine.dart';
 import '../services/storage_service.dart';
 
+class EmployeePayrollSummary {
+  final Employee employee;
+  final double baseSalary;
+  final double totalBonuses;
+  final double totalWithdrawals;
+  final double totalDeductions;
+  final double netSalary;
+  final int presentDays;
+  final int lateDays;
+  final int absentDays;
+
+  EmployeePayrollSummary({
+    required this.employee,
+    required this.baseSalary,
+    required this.totalBonuses,
+    required this.totalWithdrawals,
+    required this.totalDeductions,
+    required this.netSalary,
+    required this.presentDays,
+    required this.lateDays,
+    required this.absentDays,
+  });
+}
+
 class AppState extends ChangeNotifier {
   final StorageService _storage = StorageService();
 
@@ -14,16 +38,30 @@ class AppState extends ChangeNotifier {
   List<Ingredient> ingredients = [];
   List<MenuItem> menuItems = [];
   List<SaleEntry> sales = [];
+  List<PosOrder> orders = [];
   List<ExpenseEntry> expenses = [];
   List<WasteEntry> wastes = [];
+  List<Employee> employees = [];
+  List<AttendanceRecord> attendance = [];
+  List<HrTransaction> hrTransactions = [];
   RestaurantSettings settings = RestaurantSettings();
 
   bool get isLoggedIn => currentUser != null;
   bool get isAdmin => currentUser?.role == UserRole.admin;
+  bool get isHr => currentUser?.role == UserRole.hr;
+  UserPermissions get perms =>
+      currentUser?.permissions ?? const UserPermissions();
   bool get isAr => settings.isArabic;
 
   Map<String, Ingredient> get ingredientMap =>
       {for (final i in ingredients) i.id: i};
+
+  int get nextOrderNumber {
+    if (orders.isEmpty) return 1001;
+    final maxNum =
+        orders.map((o) => o.orderNumber).reduce((a, b) => a > b ? a : b);
+    return maxNum + 1;
+  }
 
   PnLSummary get currentPnL => PnLEngine.calculate(
         allSales: sales,
@@ -46,8 +84,12 @@ class AppState extends ChangeNotifier {
     ingredients = await _storage.loadIngredients();
     menuItems = await _storage.loadMenu();
     sales = await _storage.loadSales();
+    orders = await _storage.loadOrders();
     expenses = await _storage.loadExpenses();
     wastes = await _storage.loadWaste();
+    employees = await _storage.loadEmployees();
+    attendance = await _storage.loadAttendance();
+    hrTransactions = await _storage.loadHrTransactions();
     settings = await _storage.loadSettings();
 
     isLoading = false;
@@ -92,7 +134,7 @@ class AppState extends ChangeNotifier {
     await updateSettings(settings.copyWith(isArabic: !settings.isArabic));
   }
 
-  // --- Users (Admin) ---
+  // --- Users & Passwords (Admin) ---
   Future<void> addUser(AppUser user) async {
     users.add(user);
     await _storage.saveUsers(users);
@@ -108,6 +150,13 @@ class AppState extends ChangeNotifier {
       }
       await _storage.saveUsers(users);
       notifyListeners();
+    }
+  }
+
+  Future<void> changePassword(String userId, String newPassword) async {
+    final idx = users.indexWhere((u) => u.id == userId);
+    if (idx != -1) {
+      await updateUser(users[idx].copyWith(password: newPassword));
     }
   }
 
@@ -154,10 +203,110 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // --- POS Order & Auto-Sync to P&L Sales ---
+  Future<PosOrder> completePosOrder({
+    required List<OrderLineItem> items,
+    required SalesChannel channel,
+    required PaymentMethod paymentMethod,
+    required double discount,
+    required double deliveryFee,
+    required double paidAmount,
+    String tableNumber = '',
+    String customerName = '',
+    String customerPhone = '',
+    String customerAddress = '',
+    String driverName = '',
+    String status = 'مكتمل',
+  }) async {
+    final subtotal = items.fold(0.0, (sum, i) => sum + i.lineTotal);
+    final grandTotal =
+        (subtotal - discount + deliveryFee).clamp(0.0, double.infinity);
+    final changeAmount = (paidAmount - grandTotal).clamp(0.0, double.infinity);
+    final now = DateTime.now();
+    final orderNum = nextOrderNumber;
+
+    final order = PosOrder(
+      id: 'ord_${now.millisecondsSinceEpoch}',
+      orderNumber: orderNum,
+      date: now,
+      items: items,
+      channel: channel,
+      paymentMethod: paymentMethod,
+      subtotal: subtotal,
+      discount: discount,
+      deliveryFee: deliveryFee,
+      grandTotal: grandTotal,
+      paidAmount: paidAmount,
+      changeAmount: changeAmount,
+      tableNumber: tableNumber,
+      customerName: customerName,
+      customerPhone: customerPhone,
+      customerAddress: customerAddress,
+      driverName: driverName,
+      status: status,
+      cashierUsername: currentUser?.username ?? 'user',
+    );
+
+    orders.insert(0, order);
+    await _storage.saveOrders(orders);
+
+    // Auto-insert into P&L Sales & deduct stock
+    final perLineDisc = items.isNotEmpty ? discount / items.length : 0.0;
+    for (final line in items) {
+      await addSale(
+        SaleEntry(
+          id: 's_${now.millisecondsSinceEpoch}_${line.menuItemId}',
+          date: now,
+          menuItemId: line.menuItemId,
+          itemName: line.itemName,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          unitCostSnapshot: line.unitCost,
+          discountAmount: perLineDisc,
+          channel: channel,
+          paymentMethod: paymentMethod,
+          recordedBy: currentUser?.username ?? 'user',
+          notes: 'طلب #$orderNum',
+        ),
+      );
+    }
+
+    return order;
+  }
+
+  Future<void> updateOrderStatus(String orderId, String newStatus) async {
+    final idx = orders.indexWhere((o) => o.id == orderId);
+    if (idx != -1) {
+      final old = orders[idx];
+      orders[idx] = PosOrder(
+        id: old.id,
+        orderNumber: old.orderNumber,
+        date: old.date,
+        items: old.items,
+        channel: old.channel,
+        paymentMethod: old.paymentMethod,
+        subtotal: old.subtotal,
+        discount: old.discount,
+        deliveryFee: old.deliveryFee,
+        grandTotal: old.grandTotal,
+        paidAmount: old.paidAmount,
+        changeAmount: old.changeAmount,
+        tableNumber: old.tableNumber,
+        customerName: old.customerName,
+        customerPhone: old.customerPhone,
+        customerAddress: old.customerAddress,
+        driverName: old.driverName,
+        status: newStatus,
+        cashierUsername: old.cashierUsername,
+      );
+      await _storage.saveOrders(orders);
+      notifyListeners();
+    }
+  }
+
   // --- Sales ---
   Future<void> addSale(SaleEntry sale) async {
     sales.insert(0, sale);
-    // Deduct stock if recipe exists
     if (sale.menuItemId != null) {
       final mIdx = menuItems.indexWhere((m) => m.id == sale.menuItemId);
       if (mIdx != -1) {
@@ -210,6 +359,174 @@ class AppState extends ChangeNotifier {
   Future<void> deleteWaste(String id) async {
     wastes.removeWhere((e) => e.id == id);
     await _storage.saveWaste(wastes);
+    notifyListeners();
+  }
+
+  // --- HR: Employees, Attendance, Transactions, Payroll ---
+  Future<void> addOrUpdateEmployee(Employee emp) async {
+    final idx = employees.indexWhere((e) => e.id == emp.id);
+    if (idx != -1) {
+      employees[idx] = emp;
+    } else {
+      employees.add(emp);
+    }
+    await _storage.saveEmployees(employees);
+    notifyListeners();
+  }
+
+  Future<void> deleteEmployee(String id) async {
+    employees.removeWhere((e) => e.id == id);
+    await _storage.saveEmployees(employees);
+    notifyListeners();
+  }
+
+  Future<void> logAttendance(AttendanceRecord rec) async {
+    // Replace if same employee on same calendar day
+    attendance.removeWhere((a) =>
+        a.employeeId == rec.employeeId &&
+        a.date.year == rec.date.year &&
+        a.date.month == rec.date.month &&
+        a.date.day == rec.date.day);
+    attendance.insert(0, rec);
+    await _storage.saveAttendance(attendance);
+    notifyListeners();
+  }
+
+  Future<void> addHrTransaction(HrTransaction tx) async {
+    hrTransactions.insert(0, tx);
+    await _storage.saveHrTransactions(hrTransactions);
+    notifyListeners();
+  }
+
+  Future<void> deleteHrTransaction(String id) async {
+    hrTransactions.removeWhere((t) => t.id == id);
+    await _storage.saveHrTransactions(hrTransactions);
+    notifyListeners();
+  }
+
+  EmployeePayrollSummary calculatePayroll(
+      Employee emp, int year, int month) {
+    final monthTx = hrTransactions.where((t) =>
+        t.employeeId == emp.id &&
+        t.date.year == year &&
+        t.date.month == month);
+    double bonuses = 0;
+    double withdrawals = 0;
+    double deductions = 0;
+    for (final t in monthTx) {
+      switch (t.type) {
+        case HrTxType.bonus:
+          bonuses += t.amount;
+          break;
+        case HrTxType.withdrawal:
+          withdrawals += t.amount;
+          break;
+        case HrTxType.deduction:
+          deductions += t.amount;
+          break;
+      }
+    }
+
+    final monthAtt = attendance.where((a) =>
+        a.employeeId == emp.id &&
+        a.date.year == year &&
+        a.date.month == month);
+    int present = 0;
+    int late = 0;
+    int absent = 0;
+    for (final a in monthAtt) {
+      if (a.status == AttendanceStatus.present) present++;
+      if (a.status == AttendanceStatus.late) late++;
+      if (a.status == AttendanceStatus.absent) absent++;
+    }
+
+    final net = (emp.baseSalary + bonuses - withdrawals - deductions)
+        .clamp(0.0, double.infinity);
+
+    return EmployeePayrollSummary(
+      employee: emp,
+      baseSalary: emp.baseSalary,
+      totalBonuses: bonuses,
+      totalWithdrawals: withdrawals,
+      totalDeductions: deductions,
+      netSalary: net,
+      presentDays: present,
+      lateDays: late,
+      absentDays: absent,
+    );
+  }
+
+  Future<void> syncHrPayrollToPnL() async {
+    final now = DateTime.now();
+    // Remove previous auto-synced HR payroll for this month to avoid double counting
+    expenses.removeWhere((e) =>
+        e.notes == 'HR_AUTO_SYNC_${now.year}_${now.month}');
+
+    double kitchenTotal = 0;
+    double serviceTotal = 0;
+    double mgmtTotal = 0;
+
+    for (final emp in employees.where((e) => e.isActive)) {
+      final p = calculatePayroll(emp, now.year, now.month);
+      final grossEarned = (p.baseSalary + p.totalBonuses - p.totalDeductions)
+          .clamp(0.0, double.infinity);
+      if (emp.department.contains('مطبخ') || emp.department.contains('حلواني')) {
+        kitchenTotal += grossEarned;
+      } else if (emp.department.contains('إدارة')) {
+        mgmtTotal += grossEarned;
+      } else {
+        serviceTotal += grossEarned;
+      }
+    }
+
+    final tag = 'HR_AUTO_SYNC_${now.year}_${now.month}';
+    if (kitchenTotal > 0) {
+      expenses.insert(
+        0,
+        ExpenseEntry(
+          id: 'hr_k_${now.millisecondsSinceEpoch}',
+          date: now,
+          title: 'رواتب المطبخ والحلواني (مزامنة HR)',
+          category: ExpenseCategory.laborKitchen,
+          amount: kitchenTotal,
+          isFixedMonthly: true,
+          recordedBy: currentUser?.username ?? 'hr',
+          notes: tag,
+        ),
+      );
+    }
+    if (serviceTotal > 0) {
+      expenses.insert(
+        0,
+        ExpenseEntry(
+          id: 'hr_s_${now.millisecondsSinceEpoch}',
+          date: now,
+          title: 'رواتب الصالة والكاشير والدليفري (مزامنة HR)',
+          category: ExpenseCategory.laborService,
+          amount: serviceTotal,
+          isFixedMonthly: true,
+          recordedBy: currentUser?.username ?? 'hr',
+          notes: tag,
+        ),
+      );
+    }
+    if (mgmtTotal > 0) {
+      expenses.insert(
+        0,
+        ExpenseEntry(
+          id: 'hr_m_${now.millisecondsSinceEpoch}',
+          date: now,
+          title: 'رواتب الإدارة (مزامنة HR)',
+          category: ExpenseCategory.laborManagement,
+          amount: mgmtTotal,
+          isFixedMonthly: true,
+          recordedBy: currentUser?.username ?? 'hr',
+          notes: tag,
+        ),
+      );
+    }
+
+    await _storage.saveExpenses(expenses);
     notifyListeners();
   }
 

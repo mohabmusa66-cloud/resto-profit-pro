@@ -235,10 +235,30 @@ class _MenuListTab extends StatelessWidget {
                         labelText: isAr ? 'اسم الصنف' : 'Item Name'),
                   ),
                   const SizedBox(height: 8),
-                  TextField(
-                    controller: catCtrl,
+                  DropdownButtonFormField<String>(
+                    initialValue: const [
+                      'قسم كشري',
+                      'قسم طواجن',
+                      'قسم مشروبات',
+                      'قسم أصناف جانبية',
+                      'قسم حلو',
+                    ].contains(catCtrl.text)
+                        ? catCtrl.text
+                        : 'قسم كشري',
                     decoration: InputDecoration(
-                        labelText: isAr ? 'التصنيف' : 'Category'),
+                        labelText: isAr ? 'القسم' : 'Category'),
+                    items: const [
+                      'قسم كشري',
+                      'قسم طواجن',
+                      'قسم مشروبات',
+                      'قسم أصناف جانبية',
+                      'قسم حلو',
+                    ]
+                        .map((c) => DropdownMenuItem(value: c, child: Text(c)))
+                        .toList(),
+                    onChanged: (v) {
+                      if (v != null) catCtrl.text = v;
+                    },
                   ),
                   const SizedBox(height: 8),
                   Row(

@@ -22,6 +22,81 @@ class PnLScreen extends StatelessWidget {
     }
   }
 
+  void _quickAddExpense(
+    BuildContext context,
+    ExpenseCategory category,
+    String defaultTitle,
+    bool defaultFixed,
+  ) {
+    final isAr = state.isAr;
+    final titleCtrl = TextEditingController(text: defaultTitle);
+    final amountCtrl = TextEditingController();
+    bool isFixed = defaultFixed;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(defaultTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: InputDecoration(
+                    labelText: isAr ? 'البيان' : 'Description'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: amountCtrl,
+                keyboardType: TextInputType.number,
+                autofocus: true,
+                decoration:
+                    InputDecoration(labelText: isAr ? 'المبلغ' : 'Amount'),
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  isAr ? 'تكلفة شهرية ثابتة' : 'Fixed Monthly Cost',
+                  style: const TextStyle(fontSize: 13),
+                ),
+                value: isFixed,
+                onChanged: (v) => setS(() => isFixed = v),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(isAr ? 'إلغاء' : 'Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final amt = double.tryParse(amountCtrl.text) ?? 0;
+                if (amt <= 0) return;
+                state.addExpense(
+                  ExpenseEntry(
+                    id: 'e_${DateTime.now().millisecondsSinceEpoch}',
+                    date: DateTime.now(),
+                    title: titleCtrl.text.trim().isEmpty
+                        ? defaultTitle
+                        : titleCtrl.text.trim(),
+                    category: category,
+                    amount: amt,
+                    isFixedMonthly: isFixed,
+                    recordedBy: state.currentUser?.username ?? 'admin',
+                  ),
+                );
+                Navigator.pop(ctx);
+              },
+              child: Text(isAr ? 'إضافة للـ P&L' : 'Add to P&L'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isAr = state.isAr;
@@ -70,7 +145,91 @@ class PnLScreen extends StatelessWidget {
           selected: {state.selectedPeriod},
           onSelectionChanged: (s) => state.setPeriod(s.first),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 12),
+
+        // Quick Direct Cost Entry inside P&L (أجور، إيجار، كهرباء، مصاريف أخرى)
+        Card(
+          color: Colors.teal.shade50.withValues(alpha: 0.6),
+          margin: const EdgeInsets.only(bottom: 12),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  isAr
+                      ? 'إدخال سريع للتكاليف داخل الـ P&L:'
+                      : 'Quick Cost Entry into P&L:',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.groups, size: 16),
+                      label: Text(isAr ? '+ أجور ورواتب' : '+ Wages'),
+                      onPressed: () => _quickAddExpense(
+                        context,
+                        ExpenseCategory.laborKitchen,
+                        isAr ? 'أجور ورواتب' : 'Wages & Salaries',
+                        true,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.home_work, size: 16),
+                      label: Text(isAr ? '+ إيجار' : '+ Rent'),
+                      onPressed: () => _quickAddExpense(
+                        context,
+                        ExpenseCategory.rent,
+                        isAr ? 'إيجار المطعم' : 'Restaurant Rent',
+                        true,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.bolt, size: 16),
+                      label: Text(isAr ? '+ كهرباء ومياه وغاز' : '+ Utilities'),
+                      onPressed: () => _quickAddExpense(
+                        context,
+                        ExpenseCategory.utilities,
+                        isAr ? 'فاتورة كهرباء ومياه وغاز' : 'Utilities Bill',
+                        false,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.receipt_long, size: 16),
+                      label: Text(isAr ? '+ مصاريف أخرى' : '+ Other'),
+                      onPressed: () => _quickAddExpense(
+                        context,
+                        ExpenseCategory.maintenance,
+                        isAr ? 'مصاريف تشغيلية أخرى' : 'Other Expense',
+                        false,
+                      ),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.sync, size: 16),
+                      label: Text(isAr ? 'مزامنة رواتب HR' : 'Sync HR'),
+                      onPressed: () async {
+                        await state.syncHrPayrollToPnL();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(isAr
+                                  ? 'تمت مزامنة رواتب HR مع تقرير P&L'
+                                  : 'HR Payroll synced to P&L'),
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
 
         // 1. Revenue Section
         _SectionCard(
