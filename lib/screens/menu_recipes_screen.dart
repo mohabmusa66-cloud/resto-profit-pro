@@ -201,6 +201,34 @@ class _MenuListTab extends StatelessWidget {
         text: existing != null ? existing.manualCostOverride.toString() : '0');
     final List<RecipeComponent> recipe =
         existing != null ? List.from(existing.recipe) : [];
+    int? selectedButtonColor = existing?.buttonColorValue;
+    int? selectedTextColor = existing?.textColorValue;
+    String selectedFontStyle = existing?.fontStyleType ?? 'bold';
+
+    const bgPresets = <int?>[
+      null, // Default white
+      0xFFFFF3E0, // Warm Cream/Orange
+      0xFFE8F5E9, // Soft Green
+      0xFFE3F2FD, // Soft Blue
+      0xFFFCE4EC, // Soft Pink
+      0xFFFFF8E1, // Soft Gold
+      0xFFF3E5F5, // Soft Purple
+      0xFF1E293B, // Dark Slate
+      0xFF0F766E, // Deep Teal
+      0xFFB91C1C, // Deep Red
+      0xFFD97706, // Rich Amber
+    ];
+
+    const textPresets = <int?>[
+      null, // Default dark
+      0xFFFFFFFF, // White
+      0xFF0F766E, // Teal
+      0xFF1E3A8A, // Navy
+      0xFFB91C1C, // Red
+      0xFFB45309, // Amber/Gold
+      0xFF6B21A8, // Purple
+      0xFF1E293B, // Charcoal
+    ];
 
     showDialog(
       context: context,
@@ -393,6 +421,172 @@ class _MenuListTab extends StatelessWidget {
                       ),
                     );
                   }),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          isAr
+                              ? 'تخصيص شكل الزرار والخط (POS)'
+                              : 'POS Button & Font Style',
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          isAr ? 'لون خلفية الزرار:' : 'Button Background:',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: bgPresets.map((cVal) {
+                            final isSel = selectedButtonColor == cVal;
+                            final displayColor =
+                                cVal != null ? Color(cVal) : Colors.white;
+                            return GestureDetector(
+                              onTap: () => setS(() => selectedButtonColor = cVal),
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: displayColor,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isSel
+                                        ? AppTheme.primary
+                                        : Colors.grey.shade400,
+                                    width: isSel ? 2.5 : 1,
+                                  ),
+                                ),
+                                child: isSel
+                                    ? Icon(
+                                        Icons.check,
+                                        size: 16,
+                                        color: displayColor.computeLuminance() <
+                                                0.4
+                                            ? Colors.white
+                                            : AppTheme.primary,
+                                      )
+                                    : null,
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          isAr ? 'لون الخط:' : 'Font Color:',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: textPresets.map((cVal) {
+                            final isSel = selectedTextColor == cVal;
+                            final displayColor =
+                                cVal != null ? Color(cVal) : Colors.black87;
+                            return GestureDetector(
+                              onTap: () => setS(() => selectedTextColor = cVal),
+                              child: Container(
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: displayColor,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isSel
+                                        ? AppTheme.primary
+                                        : Colors.grey.shade400,
+                                    width: isSel ? 2.5 : 1,
+                                  ),
+                                ),
+                                child: isSel
+                                    ? Icon(
+                                        Icons.check,
+                                        size: 16,
+                                        color: displayColor.computeLuminance() <
+                                                0.4
+                                            ? Colors.white
+                                            : Colors.black,
+                                      )
+                                    : null,
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          isAr ? 'استايل الخط:' : 'Font Style:',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            ('normal', isAr ? 'عادي' : 'Normal'),
+                            ('bold', isAr ? 'عريض' : 'Bold'),
+                            ('italic', isAr ? 'مائل' : 'Italic'),
+                            ('bold_italic', isAr ? 'عريض مائل' : 'Bold Italic'),
+                          ].map((opt) {
+                            final selected = selectedFontStyle == opt.$1;
+                            return ChoiceChip(
+                              label: Text(opt.$2,
+                                  style: const TextStyle(fontSize: 11)),
+                              selected: selected,
+                              onSelected: (_) =>
+                                  setS(() => selectedFontStyle = opt.$1),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          isAr ? 'معاينة الزرار:' : 'Button Preview:',
+                          style: const TextStyle(fontSize: 11, color: Colors.grey),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 10),
+                          decoration: BoxDecoration(
+                            color: selectedButtonColor != null
+                                ? Color(selectedButtonColor!)
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.grey.shade300),
+                          ),
+                          child: Text(
+                            nameCtrl.text.trim().isEmpty
+                                ? (isAr ? 'اسم الصنف' : 'Item Name')
+                                : nameCtrl.text.trim(),
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: selectedTextColor != null
+                                  ? Color(selectedTextColor!)
+                                  : Colors.black87,
+                              fontWeight: selectedFontStyle.contains('bold')
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              fontStyle: selectedFontStyle.contains('italic')
+                                  ? FontStyle.italic
+                                  : FontStyle.normal,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: 10),
                   Container(
                     padding: const EdgeInsets.all(10),
@@ -437,6 +631,9 @@ class _MenuListTab extends StatelessWidget {
                     manualCostOverride:
                         double.tryParse(manualCostCtrl.text) ?? 0,
                     recipe: recipe,
+                    buttonColorValue: selectedButtonColor,
+                    textColorValue: selectedTextColor,
+                    fontStyleType: selectedFontStyle,
                   );
                   state.addOrUpdateMenuItem(item);
                   Navigator.pop(ctx);

@@ -1,4 +1,4 @@
-name: Build RestoZone Windows EXE
+name: Build RestoZone APK & Windows EXE
 
 on:
   push:
@@ -27,17 +27,43 @@ jobs:
       - name: Build Windows Installer EXE (Inno Setup)
         run: iscc windows/installer/restozone_setup.iss
 
-      - name: Upload Windows Installer Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: RestoZone-Setup-v1.6.1-exe
-          path: build/windows/installer/RestoZone-Setup-v1.6.1.exe
-
-      - name: Create Windows Release
+      - name: Upload Windows Release Asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.6.1-windows
-          name: RestoZone v1.6.1 (Windows EXE Installer)
-          files: build/windows/installer/RestoZone-Setup-v1.6.1.exe
+          tag_name: v1.7.0
+          name: RestoZone v1.7.0 (Android APK & Windows EXE)
+          files: build/windows/installer/RestoZone-Setup-v1.7.0.exe
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Android APK
+        run: flutter build apk --release
+
+      - name: Rename APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk RestoZone-v1.7.0.apk
+
+      - name: Upload Android APK Release Asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.7.0
+          name: RestoZone v1.7.0 (Android APK & Windows EXE)
+          files: RestoZone-v1.7.0.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

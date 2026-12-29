@@ -1,6 +1,36 @@
 import 'dart:convert';
 
-enum UserRole { admin, subAdmin, user, hr }
+enum UserRole {
+  admin,
+  subAdmin,
+  cashier,
+  callCenter,
+  delivery,
+  captain,
+  user,
+  hr,
+}
+
+String roleLabel(UserRole role, bool isAr) {
+  switch (role) {
+    case UserRole.admin:
+      return isAr ? 'أدمن عام (صلاحية كاملة)' : 'Super Admin';
+    case UserRole.subAdmin:
+      return isAr ? 'أدمن فرعي' : 'Sub-Admin';
+    case UserRole.cashier:
+      return isAr ? 'كاشير' : 'Cashier';
+    case UserRole.callCenter:
+      return isAr ? 'كول سنتر' : 'Call Center';
+    case UserRole.delivery:
+      return isAr ? 'دليفري' : 'Delivery';
+    case UserRole.captain:
+      return isAr ? 'كابتن صالة' : 'Hall Captain';
+    case UserRole.user:
+      return isAr ? 'كاشير / مستخدم' : 'Cashier / User';
+    case UserRole.hr:
+      return isAr ? 'موارد بشرية (HR)' : 'HR Manager';
+  }
+}
 
 enum SalesChannel { dineIn, takeaway, delivery, callCenter, deliveryApp }
 
@@ -33,6 +63,15 @@ enum TimePeriod { today, week, month, all }
 
 class UserPermissions {
   final bool canAccessPOS;
+  final bool canAccessDineIn;
+  final bool canAccessTakeaway;
+  final bool canAccessDelivery;
+  final bool canAccessCallCenter;
+  final bool canSendToKitchen;
+  final bool canCollectCash;
+  final bool canTransferTable;
+  final bool canSplitBill;
+  final bool canCloseShift;
   final bool canApplyDiscount;
   final bool canLogWaste;
   final bool canLogPettyCash;
@@ -48,6 +87,15 @@ class UserPermissions {
 
   const UserPermissions({
     this.canAccessPOS = false,
+    this.canAccessDineIn = false,
+    this.canAccessTakeaway = false,
+    this.canAccessDelivery = false,
+    this.canAccessCallCenter = false,
+    this.canSendToKitchen = false,
+    this.canCollectCash = false,
+    this.canTransferTable = false,
+    this.canSplitBill = false,
+    this.canCloseShift = false,
     this.canApplyDiscount = false,
     this.canLogWaste = false,
     this.canLogPettyCash = false,
@@ -62,8 +110,37 @@ class UserPermissions {
     this.canCancelOrders = false,
   });
 
+  factory UserPermissions.defaultsForRole(UserRole role) {
+    switch (role) {
+      case UserRole.admin:
+        return UserPermissions.adminDefaults();
+      case UserRole.subAdmin:
+        return UserPermissions.subAdminDefaults();
+      case UserRole.cashier:
+      case UserRole.user:
+        return UserPermissions.cashierDefaults();
+      case UserRole.callCenter:
+        return UserPermissions.callCenterDefaults();
+      case UserRole.delivery:
+        return UserPermissions.deliveryDefaults();
+      case UserRole.captain:
+        return UserPermissions.captainDefaults();
+      case UserRole.hr:
+        return UserPermissions.hrDefaults();
+    }
+  }
+
   factory UserPermissions.adminDefaults() => const UserPermissions(
         canAccessPOS: true,
+        canAccessDineIn: true,
+        canAccessTakeaway: true,
+        canAccessDelivery: true,
+        canAccessCallCenter: true,
+        canSendToKitchen: true,
+        canCollectCash: true,
+        canTransferTable: true,
+        canSplitBill: true,
+        canCloseShift: true,
         canApplyDiscount: true,
         canLogWaste: true,
         canLogPettyCash: true,
@@ -80,6 +157,15 @@ class UserPermissions {
 
   factory UserPermissions.subAdminDefaults() => const UserPermissions(
         canAccessPOS: true,
+        canAccessDineIn: true,
+        canAccessTakeaway: true,
+        canAccessDelivery: true,
+        canAccessCallCenter: true,
+        canSendToKitchen: true,
+        canCollectCash: true,
+        canTransferTable: true,
+        canSplitBill: true,
+        canCloseShift: true,
         canApplyDiscount: true,
         canLogWaste: true,
         canLogPettyCash: true,
@@ -96,9 +182,93 @@ class UserPermissions {
 
   factory UserPermissions.cashierDefaults() => const UserPermissions(
         canAccessPOS: true,
+        canAccessDineIn: true,
+        canAccessTakeaway: true,
+        canAccessDelivery: true,
+        canAccessCallCenter: false,
+        canSendToKitchen: true,
+        canCollectCash: true,
+        canTransferTable: true,
+        canSplitBill: true,
+        canCloseShift: true,
         canApplyDiscount: true,
         canLogWaste: true,
         canLogPettyCash: true,
+        canViewMenu: true,
+        canEditMenu: false,
+        canViewPnL: false,
+        canEditExpenses: false,
+        canManageHR: false,
+        canManageUsers: false,
+        canConfigurePrinter: false,
+        canViewOrders: true,
+        canCancelOrders: false,
+      );
+
+  factory UserPermissions.callCenterDefaults() => const UserPermissions(
+        canAccessPOS: true,
+        canAccessDineIn: false,
+        canAccessTakeaway: false,
+        canAccessDelivery: true,
+        canAccessCallCenter: true,
+        canSendToKitchen: true,
+        canCollectCash: true,
+        canTransferTable: false,
+        canSplitBill: false,
+        canCloseShift: false,
+        canApplyDiscount: false,
+        canLogWaste: false,
+        canLogPettyCash: false,
+        canViewMenu: true,
+        canEditMenu: false,
+        canViewPnL: false,
+        canEditExpenses: false,
+        canManageHR: false,
+        canManageUsers: false,
+        canConfigurePrinter: false,
+        canViewOrders: true,
+        canCancelOrders: false,
+      );
+
+  factory UserPermissions.deliveryDefaults() => const UserPermissions(
+        canAccessPOS: true,
+        canAccessDineIn: false,
+        canAccessTakeaway: false,
+        canAccessDelivery: true,
+        canAccessCallCenter: false,
+        canSendToKitchen: false,
+        canCollectCash: true,
+        canTransferTable: false,
+        canSplitBill: false,
+        canCloseShift: false,
+        canApplyDiscount: false,
+        canLogWaste: false,
+        canLogPettyCash: false,
+        canViewMenu: true,
+        canEditMenu: false,
+        canViewPnL: false,
+        canEditExpenses: false,
+        canManageHR: false,
+        canManageUsers: false,
+        canConfigurePrinter: false,
+        canViewOrders: true,
+        canCancelOrders: false,
+      );
+
+  factory UserPermissions.captainDefaults() => const UserPermissions(
+        canAccessPOS: true,
+        canAccessDineIn: true,
+        canAccessTakeaway: false,
+        canAccessDelivery: false,
+        canAccessCallCenter: false,
+        canSendToKitchen: true,
+        canCollectCash: false,
+        canTransferTable: true,
+        canSplitBill: false,
+        canCloseShift: false,
+        canApplyDiscount: false,
+        canLogWaste: false,
+        canLogPettyCash: false,
         canViewMenu: true,
         canEditMenu: false,
         canViewPnL: false,
@@ -112,6 +282,15 @@ class UserPermissions {
 
   factory UserPermissions.hrDefaults() => const UserPermissions(
         canAccessPOS: false,
+        canAccessDineIn: false,
+        canAccessTakeaway: false,
+        canAccessDelivery: false,
+        canAccessCallCenter: false,
+        canSendToKitchen: false,
+        canCollectCash: false,
+        canTransferTable: false,
+        canSplitBill: false,
+        canCloseShift: false,
         canApplyDiscount: false,
         canLogWaste: false,
         canLogPettyCash: false,
@@ -128,6 +307,15 @@ class UserPermissions {
 
   UserPermissions copyWith({
     bool? canAccessPOS,
+    bool? canAccessDineIn,
+    bool? canAccessTakeaway,
+    bool? canAccessDelivery,
+    bool? canAccessCallCenter,
+    bool? canSendToKitchen,
+    bool? canCollectCash,
+    bool? canTransferTable,
+    bool? canSplitBill,
+    bool? canCloseShift,
     bool? canApplyDiscount,
     bool? canLogWaste,
     bool? canLogPettyCash,
@@ -143,6 +331,15 @@ class UserPermissions {
   }) {
     return UserPermissions(
       canAccessPOS: canAccessPOS ?? this.canAccessPOS,
+      canAccessDineIn: canAccessDineIn ?? this.canAccessDineIn,
+      canAccessTakeaway: canAccessTakeaway ?? this.canAccessTakeaway,
+      canAccessDelivery: canAccessDelivery ?? this.canAccessDelivery,
+      canAccessCallCenter: canAccessCallCenter ?? this.canAccessCallCenter,
+      canSendToKitchen: canSendToKitchen ?? this.canSendToKitchen,
+      canCollectCash: canCollectCash ?? this.canCollectCash,
+      canTransferTable: canTransferTable ?? this.canTransferTable,
+      canSplitBill: canSplitBill ?? this.canSplitBill,
+      canCloseShift: canCloseShift ?? this.canCloseShift,
       canApplyDiscount: canApplyDiscount ?? this.canApplyDiscount,
       canLogWaste: canLogWaste ?? this.canLogWaste,
       canLogPettyCash: canLogPettyCash ?? this.canLogPettyCash,
@@ -160,6 +357,15 @@ class UserPermissions {
 
   Map<String, dynamic> toJson() => {
         'canAccessPOS': canAccessPOS,
+        'canAccessDineIn': canAccessDineIn,
+        'canAccessTakeaway': canAccessTakeaway,
+        'canAccessDelivery': canAccessDelivery,
+        'canAccessCallCenter': canAccessCallCenter,
+        'canSendToKitchen': canSendToKitchen,
+        'canCollectCash': canCollectCash,
+        'canTransferTable': canTransferTable,
+        'canSplitBill': canSplitBill,
+        'canCloseShift': canCloseShift,
         'canApplyDiscount': canApplyDiscount,
         'canLogWaste': canLogWaste,
         'canLogPettyCash': canLogPettyCash,
@@ -175,32 +381,44 @@ class UserPermissions {
       };
 
   factory UserPermissions.fromJson(Map<String, dynamic>? json, UserRole role) {
-    if (json == null) {
-      switch (role) {
-        case UserRole.admin:
-          return UserPermissions.adminDefaults();
-        case UserRole.subAdmin:
-          return UserPermissions.subAdminDefaults();
-        case UserRole.hr:
-          return UserPermissions.hrDefaults();
-        case UserRole.user:
-          return UserPermissions.cashierDefaults();
-      }
-    }
+    final defaults = UserPermissions.defaultsForRole(role);
+    if (json == null) return defaults;
     return UserPermissions(
-      canAccessPOS: json['canAccessPOS'] as bool? ?? false,
-      canApplyDiscount: json['canApplyDiscount'] as bool? ?? false,
-      canLogWaste: json['canLogWaste'] as bool? ?? false,
-      canLogPettyCash: json['canLogPettyCash'] as bool? ?? false,
-      canViewMenu: json['canViewMenu'] as bool? ?? true,
-      canEditMenu: json['canEditMenu'] as bool? ?? false,
-      canViewPnL: json['canViewPnL'] as bool? ?? false,
-      canEditExpenses: json['canEditExpenses'] as bool? ?? false,
-      canManageHR: json['canManageHR'] as bool? ?? false,
-      canManageUsers: json['canManageUsers'] as bool? ?? false,
-      canConfigurePrinter: json['canConfigurePrinter'] as bool? ?? false,
-      canViewOrders: json['canViewOrders'] as bool? ?? false,
-      canCancelOrders: json['canCancelOrders'] as bool? ?? false,
+      canAccessPOS: json['canAccessPOS'] as bool? ?? defaults.canAccessPOS,
+      canAccessDineIn:
+          json['canAccessDineIn'] as bool? ?? defaults.canAccessDineIn,
+      canAccessTakeaway:
+          json['canAccessTakeaway'] as bool? ?? defaults.canAccessTakeaway,
+      canAccessDelivery:
+          json['canAccessDelivery'] as bool? ?? defaults.canAccessDelivery,
+      canAccessCallCenter:
+          json['canAccessCallCenter'] as bool? ?? defaults.canAccessCallCenter,
+      canSendToKitchen:
+          json['canSendToKitchen'] as bool? ?? defaults.canSendToKitchen,
+      canCollectCash:
+          json['canCollectCash'] as bool? ?? defaults.canCollectCash,
+      canTransferTable:
+          json['canTransferTable'] as bool? ?? defaults.canTransferTable,
+      canSplitBill: json['canSplitBill'] as bool? ?? defaults.canSplitBill,
+      canCloseShift: json['canCloseShift'] as bool? ?? defaults.canCloseShift,
+      canApplyDiscount:
+          json['canApplyDiscount'] as bool? ?? defaults.canApplyDiscount,
+      canLogWaste: json['canLogWaste'] as bool? ?? defaults.canLogWaste,
+      canLogPettyCash:
+          json['canLogPettyCash'] as bool? ?? defaults.canLogPettyCash,
+      canViewMenu: json['canViewMenu'] as bool? ?? defaults.canViewMenu,
+      canEditMenu: json['canEditMenu'] as bool? ?? defaults.canEditMenu,
+      canViewPnL: json['canViewPnL'] as bool? ?? defaults.canViewPnL,
+      canEditExpenses:
+          json['canEditExpenses'] as bool? ?? defaults.canEditExpenses,
+      canManageHR: json['canManageHR'] as bool? ?? defaults.canManageHR,
+      canManageUsers:
+          json['canManageUsers'] as bool? ?? defaults.canManageUsers,
+      canConfigurePrinter:
+          json['canConfigurePrinter'] as bool? ?? defaults.canConfigurePrinter,
+      canViewOrders: json['canViewOrders'] as bool? ?? defaults.canViewOrders,
+      canCancelOrders:
+          json['canCancelOrders'] as bool? ?? defaults.canCancelOrders,
     );
   }
 }
@@ -222,12 +440,7 @@ class AppUser {
     required this.role,
     UserPermissions? permissions,
     this.isActive = true,
-  }) : permissions = permissions ??
-            (role == UserRole.admin
-                ? UserPermissions.adminDefaults()
-                : (role == UserRole.hr
-                    ? UserPermissions.hrDefaults()
-                    : UserPermissions.cashierDefaults()));
+  }) : permissions = permissions ?? UserPermissions.defaultsForRole(role);
 
   AppUser copyWith({
     String? username,
@@ -360,6 +573,9 @@ class MenuItem {
   final List<RecipeComponent> recipe;
   final double manualCostOverride;
   final bool isAvailable;
+  final int? buttonColorValue;
+  final int? textColorValue;
+  final String fontStyleType; // 'normal', 'bold', 'italic', 'bold_italic'
 
   MenuItem({
     required this.id,
@@ -371,6 +587,9 @@ class MenuItem {
     this.recipe = const [],
     this.manualCostOverride = 0,
     this.isAvailable = true,
+    this.buttonColorValue,
+    this.textColorValue,
+    this.fontStyleType = 'bold',
   });
 
   double calculateUnitCost(Map<String, Ingredient> ingredientMap) {
@@ -398,6 +617,11 @@ class MenuItem {
     List<RecipeComponent>? recipe,
     double? manualCostOverride,
     bool? isAvailable,
+    int? buttonColorValue,
+    int? textColorValue,
+    String? fontStyleType,
+    bool clearButtonColor = false,
+    bool clearTextColor = false,
   }) {
     return MenuItem(
       id: id,
@@ -409,6 +633,11 @@ class MenuItem {
       recipe: recipe ?? this.recipe,
       manualCostOverride: manualCostOverride ?? this.manualCostOverride,
       isAvailable: isAvailable ?? this.isAvailable,
+      buttonColorValue:
+          clearButtonColor ? null : (buttonColorValue ?? this.buttonColorValue),
+      textColorValue:
+          clearTextColor ? null : (textColorValue ?? this.textColorValue),
+      fontStyleType: fontStyleType ?? this.fontStyleType,
     );
   }
 
@@ -422,6 +651,9 @@ class MenuItem {
         'recipe': recipe.map((e) => e.toJson()).toList(),
         'manualCostOverride': manualCostOverride,
         'isAvailable': isAvailable,
+        if (buttonColorValue != null) 'buttonColorValue': buttonColorValue,
+        if (textColorValue != null) 'textColorValue': textColorValue,
+        'fontStyleType': fontStyleType,
       };
 
   factory MenuItem.fromJson(Map<String, dynamic> json) => MenuItem(
@@ -438,6 +670,9 @@ class MenuItem {
         manualCostOverride:
             (json['manualCostOverride'] as num?)?.toDouble() ?? 0,
         isAvailable: json['isAvailable'] as bool? ?? true,
+        buttonColorValue: json['buttonColorValue'] as int?,
+        textColorValue: json['textColorValue'] as int?,
+        fontStyleType: json['fontStyleType'] as String? ?? 'bold',
       );
 }
 
@@ -591,6 +826,81 @@ class PosOrder {
             ? DateTime.tryParse(json['cancelledAt'] as String)
             : null,
         cashierUsername: json['cashierUsername'] as String? ?? 'user',
+      );
+}
+
+class OpenTableOrder {
+  final String id;
+  final String tableNumber;
+  final List<OrderLineItem> items;
+  final DateTime openedAt;
+  final DateTime updatedAt;
+  final String captainName;
+  final String kitchenNotes;
+  final String prepStatus; // 'preparing', 'ready'
+  final int guestCount;
+
+  OpenTableOrder({
+    required this.id,
+    required this.tableNumber,
+    required this.items,
+    required this.openedAt,
+    required this.updatedAt,
+    required this.captainName,
+    this.kitchenNotes = '',
+    this.prepStatus = 'preparing',
+    this.guestCount = 2,
+  });
+
+  double get subtotal => items.fold(0.0, (s, e) => s + e.lineTotal);
+
+  OpenTableOrder copyWith({
+    String? tableNumber,
+    List<OrderLineItem>? items,
+    DateTime? updatedAt,
+    String? captainName,
+    String? kitchenNotes,
+    String? prepStatus,
+    int? guestCount,
+  }) {
+    return OpenTableOrder(
+      id: id,
+      tableNumber: tableNumber ?? this.tableNumber,
+      items: items ?? this.items,
+      openedAt: openedAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      captainName: captainName ?? this.captainName,
+      kitchenNotes: kitchenNotes ?? this.kitchenNotes,
+      prepStatus: prepStatus ?? this.prepStatus,
+      guestCount: guestCount ?? this.guestCount,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'tableNumber': tableNumber,
+        'items': items.map((e) => e.toJson()).toList(),
+        'openedAt': openedAt.toIso8601String(),
+        'updatedAt': updatedAt.toIso8601String(),
+        'captainName': captainName,
+        'kitchenNotes': kitchenNotes,
+        'prepStatus': prepStatus,
+        'guestCount': guestCount,
+      };
+
+  factory OpenTableOrder.fromJson(Map<String, dynamic> json) => OpenTableOrder(
+        id: json['id'] as String,
+        tableNumber: json['tableNumber'] as String,
+        items: (json['items'] as List<dynamic>?)
+                ?.map((e) => OrderLineItem.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            [],
+        openedAt: DateTime.parse(json['openedAt'] as String),
+        updatedAt: DateTime.parse(json['updatedAt'] as String),
+        captainName: json['captainName'] as String? ?? 'كابتن',
+        kitchenNotes: json['kitchenNotes'] as String? ?? '',
+        prepStatus: json['prepStatus'] as String? ?? 'preparing',
+        guestCount: json['guestCount'] as int? ?? 2,
       );
 }
 

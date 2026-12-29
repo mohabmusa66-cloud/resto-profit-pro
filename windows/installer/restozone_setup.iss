@@ -1,12 +1,12 @@
 [Setup]
 AppName=RestoZone
-AppVersion=1.6.1
+AppVersion=1.7.0
 AppPublisher=Mohab Musa
 AppPublisherURL=https://github.com/mohabmusa66-cloud/resto-profit-pro
 DefaultDirName={autopf}\RestoZone
 DefaultGroupName=RestoZone
 OutputDir=..\..\build\windows\installer
-OutputBaseFilename=RestoZone-Setup-v1.6.1
+OutputBaseFilename=RestoZone-Setup-v1.7.0
 SetupIconFile=..\runner\resources\app_icon.ico
 Compression=lzma
 SolidCompression=yes

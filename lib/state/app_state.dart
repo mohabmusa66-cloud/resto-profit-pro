@@ -49,6 +49,7 @@ class AppState extends ChangeNotifier {
   List<MenuItem> menuItems = [];
   List<SaleEntry> sales = [];
   List<PosOrder> orders = [];
+  List<OpenTableOrder> openTables = [];
   List<ExpenseEntry> expenses = [];
   List<WasteEntry> wastes = [];
   List<Employee> employees = [];
@@ -67,6 +68,14 @@ class AppState extends ChangeNotifier {
 
   Map<String, Ingredient> get ingredientMap =>
       {for (final i in ingredients) i.id: i};
+
+  OpenTableOrder? getOpenTable(String tableNumber) {
+    final t = tableNumber.trim();
+    return openTables.where((o) => o.tableNumber == t).firstOrNull;
+  }
+
+  double get totalOpenTablesAmount =>
+      openTables.fold(0.0, (sum, o) => sum + o.subtotal);
 
   int get nextOrderNumber {
     if (orders.isEmpty) return 1001;
@@ -97,6 +106,7 @@ class AppState extends ChangeNotifier {
     menuItems = await _storage.loadMenu();
     sales = await _storage.loadSales();
     orders = await _storage.loadOrders();
+    openTables = await _storage.loadOpenTables();
     expenses = await _storage.loadExpenses();
     wastes = await _storage.loadWaste();
     employees = await _storage.loadEmployees();
@@ -288,6 +298,173 @@ class AppState extends ChangeNotifier {
     }
 
     return order;
+  }
+
+  Future<OpenTableOrder> sendTableToKitchen({
+    required String tableNumber,
+    required List<OrderLineItem> items,
+    String kitchenNotes = '',
+    int guestCount = 2,
+  }) async {
+    final t = tableNumber.trim();
+    final now = DateTime.now();
+    final idx = openTables.indexWhere((o) => o.tableNumber == t);
+
+    if (idx != -1) {
+      final existing = openTables[idx];
+      final Map<String, OrderLineItem> merged = {
+        for (final line in existing.items) line.menuItemId: line,
+      };
+      for (final newLine in items) {
+        if (merged.containsKey(newLine.menuItemId)) {
+          final prev = merged[newLine.menuItemId]!;
+          merged[newLine.menuItemId] = OrderLineItem(
+            menuItemId: prev.menuItemId,
+            itemName: prev.itemName,
+            quantity: prev.quantity + newLine.quantity,
+            unitPrice: newLine.unitPrice,
+            unitCost: newLine.unitCost,
+          );
+        } else {
+          merged[newLine.menuItemId] = newLine;
+        }
+      }
+      final combinedNotes = [
+        if (existing.kitchenNotes.trim().isNotEmpty) existing.kitchenNotes.trim(),
+        if (kitchenNotes.trim().isNotEmpty) kitchenNotes.trim(),
+      ].join(' | ');
+
+      final updated = existing.copyWith(
+        items: merged.values.toList(),
+        updatedAt: now,
+        captainName: currentUser?.fullName ?? existing.captainName,
+        kitchenNotes: combinedNotes,
+        prepStatus: 'preparing',
+        guestCount: guestCount > 0 ? guestCount : existing.guestCount,
+      );
+      openTables[idx] = updated;
+      await _storage.saveOpenTables(openTables);
+      notifyListeners();
+      return updated;
+    } else {
+      final created = OpenTableOrder(
+        id: 'tbl_${now.millisecondsSinceEpoch}',
+        tableNumber: t,
+        items: items,
+        openedAt: now,
+        updatedAt: now,
+        captainName: currentUser?.fullName ?? currentUser?.username ?? 'كابتن',
+        kitchenNotes: kitchenNotes.trim(),
+        prepStatus: 'preparing',
+        guestCount: guestCount > 0 ? guestCount : 2,
+      );
+      openTables.add(created);
+      await _storage.saveOpenTables(openTables);
+      notifyListeners();
+      return created;
+    }
+  }
+
+  Future<void> updateOpenTablePrepStatus(
+      String tableNumber, String prepStatus) async {
+    final idx = openTables.indexWhere((o) => o.tableNumber == tableNumber.trim());
+    if (idx != -1) {
+      openTables[idx] = openTables[idx].copyWith(
+        prepStatus: prepStatus,
+        updatedAt: DateTime.now(),
+      );
+      await _storage.saveOpenTables(openTables);
+      notifyListeners();
+    }
+  }
+
+  Future<void> transferOpenTable(String fromTable, String toTable) async {
+    final fromT = fromTable.trim();
+    final toT = toTable.trim();
+    if (fromT == toT || toT.isEmpty) return;
+
+    final fromIdx = openTables.indexWhere((o) => o.tableNumber == fromT);
+    if (fromIdx == -1) return;
+    final fromOrder = openTables[fromIdx];
+
+    final toIdx = openTables.indexWhere((o) => o.tableNumber == toT);
+    if (toIdx == -1) {
+      openTables[fromIdx] = fromOrder.copyWith(
+        tableNumber: toT,
+        updatedAt: DateTime.now(),
+      );
+    } else {
+      // Merge into target table
+      final target = openTables[toIdx];
+      final Map<String, OrderLineItem> merged = {
+        for (final line in target.items) line.menuItemId: line,
+      };
+      for (final line in fromOrder.items) {
+        if (merged.containsKey(line.menuItemId)) {
+          final prev = merged[line.menuItemId]!;
+          merged[line.menuItemId] = OrderLineItem(
+            menuItemId: prev.menuItemId,
+            itemName: prev.itemName,
+            quantity: prev.quantity + line.quantity,
+            unitPrice: line.unitPrice,
+            unitCost: line.unitCost,
+          );
+        } else {
+          merged[line.menuItemId] = line;
+        }
+      }
+      openTables[toIdx] = target.copyWith(
+        items: merged.values.toList(),
+        updatedAt: DateTime.now(),
+        guestCount: target.guestCount + fromOrder.guestCount,
+      );
+      openTables.removeAt(fromIdx);
+    }
+    await _storage.saveOpenTables(openTables);
+    notifyListeners();
+  }
+
+  Future<PosOrder> settleOpenTable({
+    required String tableNumber,
+    required PaymentMethod paymentMethod,
+    double discount = 0,
+    double paidAmount = 0,
+    String notes = '',
+  }) async {
+    final t = tableNumber.trim();
+    final idx = openTables.indexWhere((o) => o.tableNumber == t);
+    if (idx == -1) {
+      throw Exception('Table $t is not open');
+    }
+    final openOrder = openTables[idx];
+    final combinedNotes = [
+      'كابتن: ${openOrder.captainName}',
+      if (openOrder.kitchenNotes.isNotEmpty) openOrder.kitchenNotes,
+      if (notes.trim().isNotEmpty) notes.trim(),
+    ].join(' | ');
+
+    final finalized = await completePosOrder(
+      items: openOrder.items,
+      channel: SalesChannel.dineIn,
+      paymentMethod: paymentMethod,
+      discount: discount,
+      deliveryFee: 0,
+      paidAmount: paidAmount,
+      tableNumber: openOrder.tableNumber,
+      kitchenNotes: combinedNotes,
+      status: 'محاسب عليها',
+    );
+
+    openTables.removeAt(idx);
+    await _storage.saveOpenTables(openTables);
+    notifyListeners();
+    return finalized;
+  }
+
+  Future<void> removeOpenTable(String tableNumber) async {
+    openTables.removeWhere((o) => o.tableNumber == tableNumber.trim());
+    await _storage.saveOpenTables(openTables);
+    notifyListeners();
   }
 
   Future<void> updateOrderStatus(String orderId, String newStatus) async {

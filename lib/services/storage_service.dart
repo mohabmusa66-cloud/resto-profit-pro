@@ -8,6 +8,7 @@ class StorageService {
   static const _kMenu = 'rp_menu_v2';
   static const _kSales = 'rp_sales_v2';
   static const _kOrders = 'rp_orders_v2';
+  static const _kOpenTables = 'rp_open_tables_v2';
   static const _kExpenses = 'rp_expenses_v2';
   static const _kWaste = 'rp_waste_v2';
   static const _kEmployees = 'rp_employees_v2';
@@ -49,9 +50,33 @@ class StorageService {
         id: 'u_cashier',
         username: 'user',
         password: '123',
-        fullName: 'كاشير وكول سنتر',
-        role: UserRole.user,
+        fullName: 'كاشير الصالة والتيك أواي',
+        role: UserRole.cashier,
         permissions: UserPermissions.cashierDefaults(),
+      ),
+      AppUser(
+        id: 'u_captain',
+        username: 'captain',
+        password: '123',
+        fullName: 'كابتن الصالة',
+        role: UserRole.captain,
+        permissions: UserPermissions.captainDefaults(),
+      ),
+      AppUser(
+        id: 'u_callcenter',
+        username: 'callcenter',
+        password: '123',
+        fullName: 'موظف الكول سنتر',
+        role: UserRole.callCenter,
+        permissions: UserPermissions.callCenterDefaults(),
+      ),
+      AppUser(
+        id: 'u_delivery',
+        username: 'delivery',
+        password: '123',
+        fullName: 'مسؤول الدليفري',
+        role: UserRole.delivery,
+        permissions: UserPermissions.deliveryDefaults(),
       ),
       AppUser(
         id: 'u_hr',
@@ -702,6 +727,21 @@ class StorageService {
   Future<void> saveOrders(List<PosOrder> items) async {
     final p = await _prefs;
     await p.setString(_kOrders, RestaurantSettings.encodeList(items));
+  }
+
+  Future<List<OpenTableOrder>> loadOpenTables() async {
+    final p = await _prefs;
+    final raw = p.getString(_kOpenTables);
+    if (raw == null) return [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .map((e) => OpenTableOrder.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> saveOpenTables(List<OpenTableOrder> items) async {
+    final p = await _prefs;
+    await p.setString(_kOpenTables, RestaurantSettings.encodeList(items));
   }
 
   Future<List<ExpenseEntry>> loadExpenses() async {

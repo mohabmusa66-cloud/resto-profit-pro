@@ -129,18 +129,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     );
   }
 
-  String _roleLabel(UserRole r, bool isAr) {
-    switch (r) {
-      case UserRole.admin:
-        return isAr ? 'أدمن عام (صلاحية كاملة)' : 'Super Admin';
-      case UserRole.subAdmin:
-        return isAr ? 'أدمن فرعي (صلاحيات محددة)' : 'Sub-Admin';
-      case UserRole.hr:
-        return isAr ? 'اتش ار (HR)' : 'HR Manager';
-      case UserRole.user:
-        return isAr ? 'يوزر (كاشير/كول سنتر)' : 'Cashier / User';
-    }
-  }
+  String _roleLabel(UserRole r, bool isAr) => roleLabel(r, isAr);
 
   @override
   Widget build(BuildContext context) {
@@ -914,58 +903,124 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<UserRole>(
-                  initialValue: role,
+                  initialValue: role == UserRole.user ? UserRole.cashier : role,
                   decoration:
                       InputDecoration(labelText: isAr ? 'نوع الحساب' : 'Role'),
                   items: [
-                    DropdownMenuItem(
-                      value: UserRole.user,
-                      child: Text(isAr ? 'يوزر (كاشير/كول سنتر)' : 'Cashier'),
-                    ),
-                    DropdownMenuItem(
-                      value: UserRole.hr,
-                      child: Text(isAr ? 'اتش ار (HR)' : 'HR Manager'),
-                    ),
-                    DropdownMenuItem(
-                      value: UserRole.admin,
-                      child: Text(isAr ? 'أدمن عام (صلاحية كاملة)' : 'Super Admin'),
-                    ),
-                    DropdownMenuItem(
-                      value: UserRole.subAdmin,
-                      child: Text(isAr
-                          ? 'أدمن فرعي (أقل في الصلاحيات)'
-                          : 'Sub-Admin'),
-                    ),
-                  ],
+                    UserRole.cashier,
+                    UserRole.captain,
+                    UserRole.callCenter,
+                    UserRole.delivery,
+                    UserRole.hr,
+                    UserRole.subAdmin,
+                    UserRole.admin,
+                  ]
+                      .map((r) => DropdownMenuItem(
+                            value: r,
+                            child: Text(roleLabel(r, isAr)),
+                          ))
+                      .toList(),
                   onChanged: (v) {
                     if (v != null) {
                       setS(() {
                         role = v;
-                        if (existing == null) {
-                          perms = v == UserRole.admin
-                              ? UserPermissions.adminDefaults()
-                              : (v == UserRole.subAdmin
-                                  ? UserPermissions.subAdminDefaults()
-                                  : (v == UserRole.hr
-                                      ? UserPermissions.hrDefaults()
-                                      : UserPermissions.cashierDefaults()));
-                        }
+                        perms = UserPermissions.defaultsForRole(v);
                       });
                     }
                   },
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  isAr ? 'تحديد الصلاحيات:' : 'Permissions:',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  isAr
+                      ? 'صلاحيات قنوات البيع (POS):'
+                      : 'POS Channel Permissions:',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, color: AppTheme.primary),
                 ),
                 CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'الدخول للكاشير (POS)' : 'Access POS'),
+                  title: Text(isAr ? 'الدخول لشاشة البيع (POS)' : 'Access POS'),
                   value: perms.canAccessPOS,
                   onChanged: (v) =>
                       setS(() => perms = perms.copyWith(canAccessPOS: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'الصالة والترابيزات' : 'Dine-in Hall'),
+                  value: perms.canAccessDineIn,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canAccessDineIn: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'التيك أواي' : 'Takeaway'),
+                  value: perms.canAccessTakeaway,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canAccessTakeaway: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'الدليفري' : 'Delivery'),
+                  value: perms.canAccessDelivery,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canAccessDelivery: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'الكول سنتر' : 'Call Center'),
+                  value: perms.canAccessCallCenter,
+                  onChanged: (v) => setS(
+                      () => perms = perms.copyWith(canAccessCallCenter: v)),
+                ),
+                const Divider(),
+                Text(
+                  isAr
+                      ? 'صلاحيات الترابيزات والتحصيل:'
+                      : 'Table & Cashier Permissions:',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, color: AppTheme.primary),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr
+                      ? 'تحويل الأوردر للتجهيز/المطبخ (بدون كاش)'
+                      : 'Send to Kitchen (No Cash)'),
+                  value: perms.canSendToKitchen,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canSendToKitchen: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr
+                      ? 'تحصيل الكاش وتقفيل الترابيزة'
+                      : 'Collect Cash & Settle'),
+                  value: perms.canCollectCash,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canCollectCash: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                      isAr ? 'تحويل ودمج الترابيزات' : 'Transfer / Merge Tables'),
+                  value: perms.canTransferTable,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canTransferTable: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr ? 'تقسيم الفاتورة' : 'Split Bill'),
+                  value: perms.canSplitBill,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canSplitBill: v)),
                 ),
                 CheckboxListTile(
                   dense: true,
@@ -974,6 +1029,23 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                   value: perms.canApplyDiscount,
                   onChanged: (v) =>
                       setS(() => perms = perms.copyWith(canApplyDiscount: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                      isAr ? 'تقفيل الوردية وطباعة البرنت' : 'Close Shift'),
+                  value: perms.canCloseShift,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canCloseShift: v)),
+                ),
+                const Divider(),
+                Text(
+                  isAr
+                      ? 'الأوردرات والإدارة والتقارير:'
+                      : 'Orders & Admin Permissions:',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, color: AppTheme.primary),
                 ),
                 CheckboxListTile(
                   dense: true,
@@ -1012,7 +1084,17 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'إضافة/تعديل أصناف المنيو' : 'Edit Menu'),
+                  title: Text(isAr ? 'عرض المنيو والأسعار' : 'View Menu'),
+                  value: perms.canViewMenu,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canViewMenu: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr
+                      ? 'تعديل الأصناف والأسعار والألوان'
+                      : 'Edit Menu & Styles'),
                   value: perms.canEditMenu,
                   onChanged: (v) =>
                       setS(() => perms = perms.copyWith(canEditMenu: v)),
@@ -1028,10 +1110,37 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
+                  title: Text(
+                      isAr ? 'إدخال المصاريف والأجور' : 'Edit Expenses'),
+                  value: perms.canEditExpenses,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canEditExpenses: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
                   title: Text(isAr ? 'إدارة الموارد البشرية (HR)' : 'Manage HR'),
                   value: perms.canManageHR,
                   onChanged: (v) =>
                       setS(() => perms = perms.copyWith(canManageHR: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                      isAr ? 'إدارة الحسابات والصلاحيات' : 'Manage Users'),
+                  value: perms.canManageUsers,
+                  onChanged: (v) =>
+                      setS(() => perms = perms.copyWith(canManageUsers: v)),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                      isAr ? 'إعدادات الطابعات والنظام' : 'Configure Printers'),
+                  value: perms.canConfigurePrinter,
+                  onChanged: (v) => setS(
+                      () => perms = perms.copyWith(canConfigurePrinter: v)),
                 ),
               ],
             ),
