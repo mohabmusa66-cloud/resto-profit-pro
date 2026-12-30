@@ -193,22 +193,36 @@ class PrintService {
               ...order.items.map(
                 (item) => pw.Padding(
                   padding: const pw.EdgeInsets.symmetric(vertical: 2),
-                  child: pw.Row(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
-                      pw.Expanded(
-                          flex: 3,
-                          child: pw.Text(item.itemName,
-                              style: const pw.TextStyle(fontSize: 8))),
-                      pw.Expanded(
-                          child: pw.Text('${item.quantity}',
-                              textAlign: pw.TextAlign.center,
-                              style: const pw.TextStyle(fontSize: 8))),
-                      pw.Expanded(
-                          flex: 2,
+                      pw.Row(
+                        children: [
+                          pw.Expanded(
+                              flex: 3,
+                              child: pw.Text(item.itemName,
+                                  style: const pw.TextStyle(fontSize: 8))),
+                          pw.Expanded(
+                              child: pw.Text('${item.quantity}',
+                                  textAlign: pw.TextAlign.center,
+                                  style: const pw.TextStyle(fontSize: 8))),
+                          pw.Expanded(
+                              flex: 2,
+                              child: pw.Text(
+                                  item.lineTotal.toStringAsFixed(2),
+                                  textAlign: pw.TextAlign.left,
+                                  style: const pw.TextStyle(fontSize: 8))),
+                        ],
+                      ),
+                      if (item.variations.isNotEmpty)
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.only(top: 1, right: 4),
                           child: pw.Text(
-                              item.lineTotal.toStringAsFixed(2),
-                              textAlign: pw.TextAlign.left,
-                              style: const pw.TextStyle(fontSize: 8))),
+                            '• ${item.variations.join(' - ')}',
+                            style: const pw.TextStyle(
+                                fontSize: 7, color: PdfColors.grey700),
+                          ),
+                        ),
                     ],
                   ),
                 ),

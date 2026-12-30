@@ -860,6 +860,7 @@ class OrderLineItem {
   final int quantity;
   final double unitPrice;
   final double unitCost;
+  final List<String> variations;
 
   OrderLineItem({
     required this.menuItemId,
@@ -867,6 +868,7 @@ class OrderLineItem {
     required this.quantity,
     required this.unitPrice,
     required this.unitCost,
+    this.variations = const [],
   });
 
   double get lineTotal => quantity * unitPrice;
@@ -877,6 +879,7 @@ class OrderLineItem {
         'quantity': quantity,
         'unitPrice': unitPrice,
         'unitCost': unitCost,
+        if (variations.isNotEmpty) 'variations': variations,
       };
 
   factory OrderLineItem.fromJson(Map<String, dynamic> json) => OrderLineItem(
@@ -885,6 +888,10 @@ class OrderLineItem {
         quantity: json['quantity'] as int,
         unitPrice: (json['unitPrice'] as num).toDouble(),
         unitCost: (json['unitCost'] as num).toDouble(),
+        variations: (json['variations'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [],
       );
 }
 
@@ -1510,6 +1517,19 @@ class CustomSalaryItem {
 }
 
 class RestaurantSettings {
+  static const List<String> defaultItemVariations = [
+    'مكرونة فقط',
+    'أرز فقط',
+    'بدون عدس',
+    'بدون أرز',
+    'بدون مكرونة',
+    'ميزان',
+    'أرز ومكرونة فقط',
+    'بدون حمص',
+    'بدون تقلية',
+    'بدون تقلية وحمص',
+  ];
+
   final String restaurantName;
   final String currencySymbol;
   final double vatPercent;
@@ -1523,6 +1543,7 @@ class RestaurantSettings {
   final String? logoBase64;
   final PrinterSettings printer;
   final List<CustomSalaryItem> customSalaryItems;
+  final List<String> itemVariations;
   final String reportEmail;
   final String reportFrequency; // 'daily', 'weekly', 'monthly'
   final String cloudSyncUrl;
@@ -1544,6 +1565,7 @@ class RestaurantSettings {
     this.logoBase64,
     this.printer = const PrinterSettings(),
     this.customSalaryItems = const [],
+    this.itemVariations = defaultItemVariations,
     this.reportEmail = '',
     this.reportFrequency = 'daily',
     this.cloudSyncUrl = '',
@@ -1567,6 +1589,7 @@ class RestaurantSettings {
     bool clearLogo = false,
     PrinterSettings? printer,
     List<CustomSalaryItem>? customSalaryItems,
+    List<String>? itemVariations,
     String? reportEmail,
     String? reportFrequency,
     String? cloudSyncUrl,
@@ -1592,6 +1615,7 @@ class RestaurantSettings {
       logoBase64: clearLogo ? null : (logoBase64 ?? this.logoBase64),
       printer: printer ?? this.printer,
       customSalaryItems: customSalaryItems ?? this.customSalaryItems,
+      itemVariations: itemVariations ?? this.itemVariations,
       reportEmail: reportEmail ?? this.reportEmail,
       reportFrequency: reportFrequency ?? this.reportFrequency,
       cloudSyncUrl: cloudSyncUrl ?? this.cloudSyncUrl,
@@ -1615,6 +1639,7 @@ class RestaurantSettings {
         'logoBase64': logoBase64,
         'printer': printer.toJson(),
         'customSalaryItems': customSalaryItems.map((e) => e.toJson()).toList(),
+        'itemVariations': itemVariations,
         'reportEmail': reportEmail,
         'reportFrequency': reportFrequency,
         'cloudSyncUrl': cloudSyncUrl,
@@ -1649,6 +1674,10 @@ class RestaurantSettings {
                     CustomSalaryItem.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             [],
+        itemVariations: (json['itemVariations'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            defaultItemVariations,
         reportEmail: json['reportEmail'] as String? ?? '',
         reportFrequency: json['reportFrequency'] as String? ?? 'daily',
         cloudSyncUrl: json['cloudSyncUrl'] as String? ?? '',

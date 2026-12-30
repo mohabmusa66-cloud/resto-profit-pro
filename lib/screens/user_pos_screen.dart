@@ -17,6 +17,8 @@ class UserPosScreen extends StatefulWidget {
 
 class _UserPosScreenState extends State<UserPosScreen> {
   final Map<String, int> _cart = {};
+  final Map<String, List<String>> _cartVariations = {};
+  String? _selectedCartItemId;
   SalesChannel _channel = SalesChannel.dineIn;
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   String _selectedCategory = 'الكل';
@@ -89,10 +91,92 @@ class _UserPosScreenState extends State<UserPosScreen> {
           quantity: entry.value,
           unitPrice: m.sellingPrice,
           unitCost: m.calculateUnitCost(ingMap),
+          variations: List<String>.from(_cartVariations[m.id] ?? const []),
         ));
       }
     }
     return lines;
+  }
+
+  Future<void> _openVariationsDialog([String? itemId]) async {
+    final targetId = itemId ??
+        _selectedCartItemId ??
+        (_cart.isNotEmpty ? _cart.keys.last : null);
+    if (targetId == null || !_cart.containsKey(targetId)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(widget.state.isAr
+              ? 'اختر الصنف/العلبة أولاً لتحديد الاختلافات'
+              : 'Select an item first to choose variations'),
+        ),
+      );
+      return;
+    }
+    final isAr = widget.state.isAr;
+    final menuItem =
+        widget.state.menuItems.where((m) => m.id == targetId).firstOrNull;
+    final allVars = widget.state.settings.itemVariations;
+    final selected = List<String>.from(_cartVariations[targetId] ?? const []);
+
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(
+            '${isAr ? 'اختلافات:' : 'Variations:'} ${menuItem?.name ?? ''}',
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          ),
+          content: SingleChildScrollView(
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: allVars.map((v) {
+                final isSel = selected.contains(v);
+                return FilterChip(
+                  label: Text(v,
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight:
+                              isSel ? FontWeight.bold : FontWeight.normal)),
+                  selected: isSel,
+                  selectedColor: Colors.amber.shade200,
+                  onSelected: (checked) {
+                    setS(() {
+                      if (checked) {
+                        if (!selected.contains(v)) selected.add(v);
+                      } else {
+                        selected.remove(v);
+                      }
+                    });
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                setS(() => selected.clear());
+              },
+              child: Text(isAr ? 'مسح الاختيارات' : 'Clear'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                setState(() {
+                  if (selected.isEmpty) {
+                    _cartVariations.remove(targetId);
+                  } else {
+                    _cartVariations[targetId] = selected;
+                  }
+                });
+                Navigator.pop(ctx);
+              },
+              child: Text(isAr ? 'تأكيد' : 'Apply'),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _openSendToKitchenDialog() async {
@@ -176,6 +260,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
               );
               setState(() {
                 _cart.clear();
+                _cartVariations.clear();
+                _selectedCartItemId = null;
                 _notesCtrl.clear();
               });
               if (ctx.mounted) Navigator.pop(ctx);
@@ -619,7 +705,10 @@ class _UserPosScreenState extends State<UserPosScreen> {
   }
 
   void _addToCart(String id) {
-    setState(() => _cart[id] = (_cart[id] ?? 0) + 1);
+    setState(() {
+      _cart[id] = (_cart[id] ?? 0) + 1;
+      _selectedCartItemId = id;
+    });
   }
 
   void _removeFromCart(String id) {
@@ -627,6 +716,10 @@ class _UserPosScreenState extends State<UserPosScreen> {
       final current = _cart[id] ?? 0;
       if (current <= 1) {
         _cart.remove(id);
+        _cartVariations.remove(id);
+        if (_selectedCartItemId == id) {
+          _selectedCartItemId = _cart.isNotEmpty ? _cart.keys.last : null;
+        }
       } else {
         _cart[id] = current - 1;
       }
@@ -961,18 +1054,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   const SizedBox(height: 14),
                   ElevatedButton.icon(
                     onPressed: () async {
-                      final ingMap = widget.state.ingredientMap;
-                      final orderItems = _cart.entries.map((e) {
-                        final m = widget.state.menuItems
-                            .firstWhere((item) => item.id == e.key);
-                        return OrderLineItem(
-                          menuItemId: m.id,
-                          itemName: m.name,
-                          quantity: e.value,
-                          unitPrice: m.sellingPrice,
-                          unitCost: m.calculateUnitCost(ingMap),
-                        );
-                      }).toList();
+                      final orderItems = _buildCartLineItems();
 
                       final order = await widget.state.completePosOrder(
                         items: orderItems,
@@ -997,6 +1079,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
 
                       setState(() {
                         _cart.clear();
+                        _cartVariations.clear();
+                        _selectedCartItemId = null;
                         _discCtrl.text = '0';
                         _custNameCtrl.clear();
                         _custPhoneCtrl.clear();
@@ -2000,20 +2084,30 @@ class _UserPosScreenState extends State<UserPosScreen> {
               ],
             ),
           ),
-          // Search / Barcode Bar
+          // Compact Search / Barcode Bar
           Padding(
-            padding: const EdgeInsets.all(4),
-            child: TextField(
-              onChanged: (v) => setState(() => _searchQuery = v.trim()),
-              decoration: InputDecoration(
-                isDense: true,
-                filled: true,
-                fillColor: Colors.white,
-                hintText:
-                    isAr ? 'بحث / Barcode / QR...' : 'Search / Barcode...',
-                prefixIcon: const Icon(Icons.qr_code_scanner, size: 16),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            child: SizedBox(
+              height: 30,
+              child: TextField(
+                style: const TextStyle(fontSize: 11),
+                onChanged: (v) => setState(() => _searchQuery = v.trim()),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: Colors.white,
+                  hintText: isAr ? 'بحث / باركود' : 'Search / Barcode',
+                  hintStyle: const TextStyle(fontSize: 11),
+                  prefixIcon: const Icon(Icons.qr_code_scanner, size: 14),
+                  prefixIconConstraints:
+                      const BoxConstraints(minWidth: 28, minHeight: 24),
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(6),
+                    borderSide: BorderSide(color: Colors.grey.shade300),
+                  ),
+                ),
               ),
             ),
           ),
@@ -2038,32 +2132,56 @@ class _UserPosScreenState extends State<UserPosScreen> {
                             .where((m) => m.id == entry.key)
                             .firstOrNull;
                         if (item == null) return const SizedBox.shrink();
-                        return ListTile(
-                          dense: true,
-                          visualDensity: VisualDensity.compact,
-                          title: Text(item.name,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.bold, fontSize: 12)),
-                          subtitle: Text(
-                              '${entry.value} × ${PnLEngine.formatMoney(item.sellingPrice, c)}',
-                              style: const TextStyle(fontSize: 11)),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                PnLEngine.formatMoney(
-                                    item.sellingPrice * entry.value, c),
+                        final vars = _cartVariations[item.id] ?? const [];
+                        final isSel = _selectedCartItemId == item.id;
+                        return Container(
+                          color: isSel
+                              ? Colors.amber.withValues(alpha: 0.14)
+                              : null,
+                          child: ListTile(
+                            dense: true,
+                            visualDensity: VisualDensity.compact,
+                            onTap: () {
+                              setState(() => _selectedCartItemId = item.id);
+                              _openVariationsDialog(item.id);
+                            },
+                            title: Text(item.name,
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.primary,
-                                    fontSize: 12),
-                              ),
-                              IconButton(
-                                icon: const Icon(Icons.remove_circle_outline,
-                                    size: 18, color: AppTheme.lossRed),
-                                onPressed: () => _removeFromCart(item.id),
-                              ),
-                            ],
+                                    fontWeight: FontWeight.bold, fontSize: 12)),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                    '${entry.value} × ${PnLEngine.formatMoney(item.sellingPrice, c)}',
+                                    style: const TextStyle(fontSize: 11)),
+                                if (vars.isNotEmpty)
+                                  Text(
+                                    '• ${vars.join(' - ')}',
+                                    style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.teal.shade800),
+                                  ),
+                              ],
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  PnLEngine.formatMoney(
+                                      item.sellingPrice * entry.value, c),
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      color: AppTheme.primary,
+                                      fontSize: 12),
+                                ),
+                                IconButton(
+                                  icon: const Icon(Icons.remove_circle_outline,
+                                      size: 18, color: AppTheme.lossRed),
+                                  onPressed: () => _removeFromCart(item.id),
+                                ),
+                              ],
+                            ),
                           ),
                         );
                       }).toList(),
@@ -2146,10 +2264,18 @@ class _UserPosScreenState extends State<UserPosScreen> {
               label: isAr ? 'إرسال للتجهيز' : 'Send to Prep',
               icon: Icons.soup_kitchen_outlined,
               color: const Color(0xFFE67E22),
-              height: 58,
+              height: 52,
               onTap: _openSendToKitchenDialog,
             ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
+          _actionTile(
+            label: isAr ? 'اختلافات' : 'Variations',
+            icon: Icons.tune,
+            color: const Color(0xFF0097A7),
+            height: 44,
+            onTap: () => _openVariationsDialog(),
+          ),
+          const SizedBox(height: 5),
           Row(
             children: [
               Expanded(
@@ -2157,7 +2283,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   label: isAr ? 'التصنيفات' : 'Cats',
                   icon: Icons.category_outlined,
                   color: const Color(0xFFEAB308),
-                  height: 48,
+                  height: 46,
                   onTap: () => setState(() => _selectedCategory = 'الكل'),
                 ),
               ),
@@ -2168,13 +2294,13 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     label: isAr ? 'تعليق' : 'Note',
                     icon: Icons.note_add_outlined,
                     color: const Color(0xFF0284C7),
-                    height: 48,
+                    height: 46,
                     onTap: _showQuickNoteDialog,
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           Row(
             children: [
               if (perms.canClearCart)
@@ -2183,8 +2309,12 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     label: isAr ? 'مسح' : 'Clear',
                     icon: Icons.cleaning_services_outlined,
                     color: const Color(0xFF16A34A),
-                    height: 48,
-                    onTap: () => setState(() => _cart.clear()),
+                    height: 46,
+                    onTap: () => setState(() {
+                      _cart.clear();
+                      _cartVariations.clear();
+                      _selectedCartItemId = null;
+                    }),
                   ),
                 ),
               const SizedBox(width: 4),
@@ -2193,9 +2323,11 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   label: isAr ? 'الإلغاء' : 'Cancel',
                   icon: Icons.cancel_outlined,
                   color: const Color(0xFF3949AB),
-                  height: 48,
+                  height: 46,
                   onTap: () => setState(() {
                     _cart.clear();
+                    _cartVariations.clear();
+                    _selectedCartItemId = null;
                     _discCtrl.text = '0';
                     _notesCtrl.clear();
                   }),
@@ -2203,16 +2335,16 @@ class _UserPosScreenState extends State<UserPosScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           if (perms.canCollectCash)
             _actionTile(
               label: isAr ? 'إنهاء كاش' : 'Instant Cash',
               icon: Icons.payments,
               color: const Color(0xFF8E24AA),
-              height: 50,
+              height: 48,
               onTap: _instantCashCheckout,
             ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           Row(
             children: [
               if (perms.canChangePrice)
@@ -2221,7 +2353,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     label: isAr ? 'خدمات' : 'Service',
                     icon: Icons.miscellaneous_services,
                     color: const Color(0xFF00897B),
-                    height: 48,
+                    height: 46,
                     onTap: _showServiceFeeDialog,
                   ),
                 ),
@@ -2233,7 +2365,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     label: isAr ? '% خصومات' : 'Discount',
                     icon: Icons.percent,
                     color: const Color(0xFF1E88E5),
-                    height: 48,
+                    height: 46,
                     onTap: _showQuickDiscountDialog,
                   ),
                 ),
@@ -2245,7 +2377,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
               label: isAr ? 'طرق وملحقات السداد' : 'Pay & Print',
               icon: Icons.point_of_sale,
               color: const Color(0xFFC2185B),
-              height: 58,
+              height: 54,
               onTap: _openCheckoutDialog,
             ),
         ],
@@ -2262,6 +2394,17 @@ class _UserPosScreenState extends State<UserPosScreen> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 6),
+              child: _actionTile(
+                label: isAr ? 'اختلافات' : 'Variations',
+                icon: Icons.tune,
+                color: const Color(0xFF0097A7),
+                height: 44,
+                width: 90,
+                onTap: () => _openVariationsDialog(),
+              ),
+            ),
             if (perms.canSendToKitchen)
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 6),
@@ -2270,7 +2413,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   icon: Icons.soup_kitchen_outlined,
                   color: const Color(0xFFE67E22),
                   height: 44,
-                  width: 118,
+                  width: 112,
                   onTap: _openSendToKitchenDialog,
                 ),
               ),
@@ -2282,7 +2425,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   icon: Icons.payments,
                   color: const Color(0xFF8E24AA),
                   height: 44,
-                  width: 105,
+                  width: 100,
                   onTap: _instantCashCheckout,
                 ),
               ),
@@ -2294,7 +2437,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   icon: Icons.point_of_sale,
                   color: const Color(0xFFC2185B),
                   height: 44,
-                  width: 110,
+                  width: 105,
                   onTap: _openCheckoutDialog,
                 ),
               ),
@@ -2306,7 +2449,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   icon: Icons.percent,
                   color: const Color(0xFF1E88E5),
                   height: 44,
-                  width: 82,
+                  width: 78,
                   onTap: _showQuickDiscountDialog,
                 ),
               ),
@@ -2318,7 +2461,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   icon: Icons.note_add_outlined,
                   color: const Color(0xFF0284C7),
                   height: 44,
-                  width: 82,
+                  width: 78,
                   onTap: _showQuickNoteDialog,
                 ),
               ),
@@ -2328,8 +2471,12 @@ class _UserPosScreenState extends State<UserPosScreen> {
                 icon: Icons.cleaning_services_outlined,
                 color: const Color(0xFF16A34A),
                 height: 44,
-                width: 78,
-                onTap: () => setState(() => _cart.clear()),
+                width: 74,
+                onTap: () => setState(() {
+                  _cart.clear();
+                  _cartVariations.clear();
+                  _selectedCartItemId = null;
+                }),
               ),
           ],
         ),
@@ -2407,6 +2554,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
     );
     setState(() {
       _cart.clear();
+      _cartVariations.clear();
+      _selectedCartItemId = null;
       _discCtrl.text = '0';
       _notesCtrl.clear();
     });

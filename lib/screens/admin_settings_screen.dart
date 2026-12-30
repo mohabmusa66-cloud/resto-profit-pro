@@ -802,6 +802,62 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
               )),
         const SizedBox(height: 16),
 
+        // Item Variations (اختلافات الأصناف في الكاشير)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isAr
+                  ? 'اختلافات الأصناف (الكاشير)'
+                  : 'POS Item Variations',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => _showVariationDialog(context),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(isAr ? 'إضافة اختلاف' : 'Add Variation'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                ...s.itemVariations.asMap().entries.map((entry) {
+                  final idx = entry.key;
+                  final label = entry.value;
+                  return InputChip(
+                    label: Text(label, style: const TextStyle(fontSize: 12)),
+                    onPressed: () => _showVariationDialog(context,
+                        editIndex: idx, initial: label),
+                    onDeleted: () {
+                      final updated = List<String>.from(s.itemVariations)
+                        ..removeAt(idx);
+                      widget.state
+                          .updateSettings(s.copyWith(itemVariations: updated));
+                    },
+                  );
+                }),
+                ActionChip(
+                  avatar: const Icon(Icons.restart_alt, size: 16),
+                  label: Text(isAr ? 'الافتراضي' : 'Reset Default',
+                      style: const TextStyle(fontSize: 11)),
+                  onPressed: () {
+                    widget.state.updateSettings(s.copyWith(
+                        itemVariations:
+                            List<String>.from(RestaurantSettings.defaultItemVariations)));
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
         // Data Reset Tools
         Row(
           children: [
@@ -1277,6 +1333,53 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Future<void> _showVariationDialog(BuildContext context,
+      {int? editIndex, String initial = ''}) async {
+    final isAr = widget.state.isAr;
+    final ctrl = TextEditingController(text: initial);
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(editIndex == null
+            ? (isAr ? 'إضافة اختلاف جديد' : 'Add Variation')
+            : (isAr ? 'تعديل الاختلاف' : 'Edit Variation')),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: isAr
+                ? 'اسم الاختلاف (مثال: مكرونة فقط)'
+                : 'Variation Name',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(isAr ? 'إلغاء' : 'Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final text = ctrl.text.trim();
+              if (text.isEmpty) return;
+              final s = widget.state.settings;
+              final updated = List<String>.from(s.itemVariations);
+              if (editIndex != null &&
+                  editIndex >= 0 &&
+                  editIndex < updated.length) {
+                updated[editIndex] = text;
+              } else if (!updated.contains(text)) {
+                updated.add(text);
+              }
+              widget.state.updateSettings(s.copyWith(itemVariations: updated));
+              Navigator.pop(ctx);
+            },
+            child: Text(isAr ? 'حفظ' : 'Save'),
+          ),
+        ],
       ),
     );
   }
