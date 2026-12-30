@@ -38,13 +38,10 @@ class _UserPosScreenState extends State<UserPosScreen> {
     final list = <SalesChannel>[];
     if (p.canAccessDineIn) list.add(SalesChannel.dineIn);
     if (p.canAccessTakeaway) list.add(SalesChannel.takeaway);
-    if (p.canAccessDelivery) {
-      list.add(SalesChannel.delivery);
-      list.add(SalesChannel.deliveryApp);
-    }
+    if (p.canAccessDelivery) list.add(SalesChannel.delivery);
     if (p.canAccessCallCenter) list.add(SalesChannel.callCenter);
+    if (p.canAccessExternalApps) list.add(SalesChannel.deliveryApp);
     if (list.isEmpty) {
-      // Fallback if only canAccessPOS was toggled
       list.add(SalesChannel.dineIn);
     }
     return list;
@@ -1392,102 +1389,277 @@ class _UserPosScreenState extends State<UserPosScreen> {
       return matchesCat && matchesSearch;
     }).toList();
 
+    final perms = widget.state.perms;
+    final user = widget.state.currentUser;
+    final totalQty = _cart.values.fold(0, (a, b) => a + b);
+    final discVal =
+        perms.canApplyDiscount ? (double.tryParse(_discCtrl.text) ?? 0) : 0.0;
+    final delivVal = double.tryParse(_delivFeeCtrl.text) ?? 0.0;
+    final netTotal =
+        (_cartSubtotal - discVal + delivVal).clamp(0.0, double.infinity);
+
     return Column(
       children: [
-        // Quick Search Bar
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          child: TextField(
-            onChanged: (v) => setState(() => _searchQuery = v.trim()),
-            decoration: InputDecoration(
-              isDense: true,
-              hintText: isAr ? 'بحث سريع عن صنف...' : 'Quick search item...',
-              prefixIcon: const Icon(Icons.search, size: 18),
-              contentPadding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            ),
-          ),
-        ),
-        // Top Shift Bar + Z-Report Button
+        // 1. Dark Slate Header Bar (#263238) matching reference POS terminal
         Container(
-          margin: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: AppTheme.primary.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.25)),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: const BoxDecoration(
+            color: Color(0xFF263238),
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.state.perms.canCollectCash
-                        ? (isAr ? 'مبيعات الكاشير اليوم' : "Today's POS Sales")
-                        : (isAr
-                            ? 'ترابيزات الصالة المفتوحة'
-                            : 'Open Hall Tables'),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF1E88E5),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  widget.state.settings.restaurantName.isNotEmpty
+                      ? widget.state.settings.restaurantName
+                          .substring(0, 1)
+                          .toUpperCase()
+                      : 'R',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.state.settings.restaurantName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14),
+                    ),
+                    Text(
+                      '${user?.fullName ?? ''} • ${roleLabel(user?.role ?? UserRole.cashier, isAr)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 10),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black26,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'Order #${widget.state.nextOrderNumber}',
+                      style: const TextStyle(
+                          color: Colors.amber,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 11),
+                    ),
+                    Text(
+                      perms.canCollectCash
+                          ? PnLEngine.formatMoney(todayTotal, c)
+                          : '${widget.state.openTables.length} ${isAr ? 'مفتوحة' : 'open'}',
+                      style:
+                          const TextStyle(color: Colors.white, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+              if (perms.canCloseShift || perms.canViewOrders) ...[
+                const SizedBox(width: 8),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF37474F),
+                    foregroundColor: Colors.white,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  ),
+                  onPressed: _showOrdersAndZReport,
+                  icon: const Icon(Icons.summarize_outlined, size: 16),
+                  label: Text(
+                    perms.canCloseShift
+                        ? (isAr ? 'الوردية' : 'Shift')
+                        : (isAr ? 'الطلبات' : 'Orders'),
                     style: const TextStyle(fontSize: 11),
                   ),
-                  Text(
-                    widget.state.perms.canCollectCash
-                        ? PnLEngine.formatMoney(todayTotal, c)
-                        : '${widget.state.openTables.length} ${isAr ? 'ترابيزة مفتوحة' : 'open'} (${PnLEngine.formatMoney(widget.state.totalOpenTablesAmount, c)})',
-                    style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.primary),
-                  ),
-                ],
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        // 2. Magenta Categories Strip (#C2185B)
+        Container(
+          height: 44,
+          color: const Color(0xFF37474F),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+          child: Row(
+            children: [
+              Container(
+                width: 30,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFC2185B),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Icon(Icons.chevron_left,
+                    color: Colors.white, size: 20),
               ),
-              if (widget.state.perms.canCloseShift ||
-                  widget.state.perms.canViewOrders)
-                OutlinedButton.icon(
-                  onPressed: _showOrdersAndZReport,
-                  icon: const Icon(Icons.summarize_outlined, size: 18),
-                  label: Text(widget.state.perms.canCloseShift
-                      ? (isAr
-                          ? 'الطلبات / تقفيل الوردية'
-                          : 'Orders & Z-Report')
-                      : (isAr ? 'الطلبات' : 'Orders')),
+              const SizedBox(width: 4),
+              Expanded(
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: categories.map((cat) {
+                    final selected = _selectedCategory == cat;
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 4),
+                      child: InkWell(
+                        onTap: () => setState(() => _selectedCategory = cat),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 6),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? const Color(0xFFE91E63)
+                                : const Color(0xFFC2185B),
+                            borderRadius: BorderRadius.circular(4),
+                            border: selected
+                                ? Border.all(color: Colors.amber, width: 1.8)
+                                : null,
+                          ),
+                          child: Text(
+                            cat,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Container(
+                width: 30,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFC2185B),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Icon(Icons.chevron_right,
+                    color: Colors.white, size: 20),
+              ),
+            ],
+          ),
+        ),
+
+        // 3. Secondary Channel Mode Bar (#37474F)
+        Container(
+          height: 40,
+          color: const Color(0xFF2E3B42),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: _allowedChannels.map((ch) {
+                    final selected = _channel == ch;
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 6),
+                      child: InkWell(
+                        onTap: () => _onChannelChanged(ch),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 12, vertical: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? const Color(0xFF00897B)
+                                : const Color(0xFF455A64),
+                            borderRadius: BorderRadius.circular(6),
+                            border: selected
+                                ? Border.all(color: Colors.amber, width: 1.5)
+                                : null,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                ch == SalesChannel.dineIn
+                                    ? Icons.table_restaurant
+                                    : (ch == SalesChannel.callCenter
+                                        ? Icons.headset_mic
+                                        : (ch == SalesChannel.delivery ||
+                                                ch == SalesChannel.deliveryApp
+                                            ? Icons.delivery_dining
+                                            : Icons.takeout_dining)),
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                channelLabel(ch, isAr),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+              if (widget.state.openTables.isNotEmpty)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.amber.shade700,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${widget.state.openTables.length} ${isAr ? 'مفتوحة' : 'Open'}',
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11),
+                  ),
                 ),
             ],
           ),
         ),
 
-        // Channel Selector (filtered by user permissions)
-        SizedBox(
-          height: 42,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: _allowedChannels.map((ch) {
-              final selected = _channel == ch;
-              return Padding(
-                padding: const EdgeInsetsDirectional.only(end: 6),
-                child: ChoiceChip(
-                  label: Text(channelLabel(ch, isAr),
-                      style: const TextStyle(fontSize: 12)),
-                  selected: selected,
-                  selectedColor: AppTheme.primary,
-                  labelStyle: TextStyle(
-                      color: selected ? Colors.white : Colors.black87,
-                      fontWeight: FontWeight.bold),
-                  onSelected: (_) => _onChannelChanged(ch),
-                ),
-              );
-            }).toList(),
-          ),
-        ),
-        if (_channel == SalesChannel.dineIn) ...[
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 54,
+        // 4. Live Tables Strip (when Dine-In) OR Call Center Customer Bar
+        if (_channel == SalesChannel.dineIn)
+          Container(
+            height: 50,
+            color: const Color(0xFFECEFF1),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
               itemCount: 12,
               itemBuilder: (ctx, idx) {
                 final tNum = '${idx + 1}';
@@ -1498,12 +1670,12 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     ? (isSelected ? Colors.teal.shade50 : Colors.white)
                     : (isReady ? Colors.blue.shade50 : Colors.amber.shade50);
                 final borderCol = openTbl == null
-                    ? (isSelected ? AppTheme.primary : Colors.grey.shade300)
-                    : (isReady ? Colors.blue.shade600 : Colors.amber.shade700);
+                    ? (isSelected ? AppTheme.primary : Colors.grey.shade400)
+                    : (isReady ? Colors.blue.shade700 : Colors.amber.shade800);
                 return Padding(
                   padding: const EdgeInsetsDirectional.only(end: 6),
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(8),
                     onTap: () {
                       if (openTbl != null) {
                         _showOpenTableSheet(openTbl);
@@ -1513,10 +1685,10 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     },
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
+                          horizontal: 10, vertical: 3),
                       decoration: BoxDecoration(
                         color: bg,
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                             color: borderCol, width: isSelected ? 2 : 1.2),
                       ),
@@ -1527,7 +1699,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                             '${isAr ? 'ت' : 'T'}$tNum',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
-                              fontSize: 12,
+                              fontSize: 11,
                               color: openTbl == null
                                   ? Colors.black87
                                   : (isReady
@@ -1540,10 +1712,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
                                 ? (isAr ? 'متاحة' : 'Free')
                                 : PnLEngine.formatMoney(openTbl.subtotal, c),
                             style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: openTbl != null
-                                  ? FontWeight.bold
-                                  : FontWeight.normal,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
                               color: openTbl == null
                                   ? Colors.grey.shade600
                                   : (isReady
@@ -1558,226 +1728,769 @@ class _UserPosScreenState extends State<UserPosScreen> {
                 );
               },
             ),
-          ),
-        ],
-        const SizedBox(height: 6),
-
-        // 5 Koshary & Halawani Categories
-        SizedBox(
-          height: 40,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: categories.map((cat) {
-              final selected = _selectedCategory == cat;
-              return Padding(
-                padding: const EdgeInsetsDirectional.only(end: 6),
-                child: FilterChip(
-                  label: Text(cat, style: const TextStyle(fontSize: 12)),
-                  selected: selected,
-                  onSelected: (_) => setState(() => _selectedCategory = cat),
+          )
+        else if (_channel == SalesChannel.callCenter ||
+            _channel == SalesChannel.delivery)
+          Container(
+            color: const Color(0xFFE3F2FD),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              children: [
+                const Icon(Icons.headset_mic,
+                    size: 18, color: Color(0xFF1565C0)),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _custPhoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    onChanged: (v) {
+                      final match = widget.state.orders
+                          .where((o) =>
+                              o.customerPhone.trim().isNotEmpty &&
+                              o.customerPhone.trim() == v.trim())
+                          .firstOrNull;
+                      if (match != null) {
+                        setState(() {
+                          _custNameCtrl.text = match.customerName;
+                          _custAddrCtrl.text = match.customerAddress;
+                        });
+                      }
+                    },
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white,
+                      hintText: isAr
+                          ? 'هاتف العميل (استدعاء تلقائي)'
+                          : 'Customer Phone',
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
+                    ),
+                  ),
                 ),
-              );
-            }).toList(),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _custNameCtrl,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white,
+                      hintText: isAr ? 'اسم العميل' : 'Customer Name',
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: TextField(
+                    controller: _custAddrCtrl,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      filled: true,
+                      fillColor: Colors.white,
+                      hintText: isAr ? 'العنوان' : 'Address',
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 6),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+        // 5. Main 3-Column Touch POS Workspace (Adaptive for Tablet/PC & Phone)
+        Expanded(
+          child: LayoutBuilder(
+            builder: (ctx, constraints) {
+              final isWide = constraints.maxWidth >= 780;
+              if (isWide) {
+                return Row(
+                  children: [
+                    // Right/Start: Items Grid (#E5E7EB)
+                    Expanded(
+                      flex: 5,
+                      child: _buildItemsGridPanel(filteredMenu, isAr, c),
+                    ),
+                    // Center: Summary + Search + White Order Table + Navy Numpad
+                    Expanded(
+                      flex: 4,
+                      child: _buildCenterCartAndNumpad(
+                          totalQty, netTotal, isAr, c, true),
+                    ),
+                    // Left/End: Colored Touch Action Buttons Column
+                    SizedBox(
+                      width: 148,
+                      child: _buildColoredActionColumn(isAr),
+                    ),
+                  ],
+                );
+              } else {
+                // Compact Mobile Portrait layout
+                return Column(
+                  children: [
+                    Expanded(
+                      flex: 5,
+                      child: _buildItemsGridPanel(filteredMenu, isAr, c),
+                    ),
+                    Expanded(
+                      flex: 4,
+                      child: _buildCenterCartAndNumpad(
+                          totalQty, netTotal, isAr, c, false),
+                    ),
+                    _buildCompactActionStrip(isAr),
+                  ],
+                );
+              }
+            },
           ),
         ),
-        const SizedBox(height: 6),
+      ],
+    );
+  }
 
-        // Menu Grid
-        Expanded(
-          child: filteredMenu.isEmpty
-              ? Center(
-                  child: Text(isAr
-                      ? 'لا توجد أصناف في هذا القسم'
-                      : 'No items in category'),
-                )
-              : GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    childAspectRatio: 1.45,
-                    crossAxisSpacing: 8,
-                    mainAxisSpacing: 8,
-                  ),
-                  itemCount: filteredMenu.length,
-                  itemBuilder: (ctx, i) {
-                    final item = filteredMenu[i];
-                    final qty = _cart[item.id] ?? 0;
-                    final baseBg = item.buttonColorValue != null
-                        ? Color(item.buttonColorValue!)
-                        : Colors.white;
-                    final cardBg = qty > 0 && item.buttonColorValue == null
-                        ? Colors.teal.shade50
-                        : baseBg;
-                    final customTextColor = item.textColorValue != null
-                        ? Color(item.textColorValue!)
-                        : null;
-                    final titleColor = customTextColor ?? Colors.black87;
-                    final subColor = customTextColor != null
-                        ? customTextColor.withValues(alpha: 0.78)
-                        : Colors.grey.shade600;
-                    final priceColor = customTextColor ?? AppTheme.primary;
-                    final fontWeight = item.fontStyleType.contains('bold')
-                        ? FontWeight.bold
-                        : FontWeight.normal;
-                    final fontStyle = item.fontStyleType.contains('italic')
-                        ? FontStyle.italic
-                        : FontStyle.normal;
-                    return Card(
-                      color: cardBg,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        side: BorderSide(
-                          color: qty > 0
-                              ? AppTheme.primary
-                              : Colors.grey.shade200,
-                          width: qty > 0 ? 2.2 : 1,
+  Widget _buildItemsGridPanel(
+      List<MenuItem> filteredMenu, bool isAr, String c) {
+    return Container(
+      color: const Color(0xFFE5E7EB),
+      padding: const EdgeInsets.all(8),
+      child: filteredMenu.isEmpty
+          ? Center(
+              child: Text(isAr
+                  ? 'لا توجد أصناف في هذا القسم'
+                  : 'No items in category'),
+            )
+          : GridView.builder(
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 155,
+                childAspectRatio: 1.35,
+                crossAxisSpacing: 6,
+                mainAxisSpacing: 6,
+              ),
+              itemCount: filteredMenu.length,
+              itemBuilder: (ctx, i) {
+                final item = filteredMenu[i];
+                final qty = _cart[item.id] ?? 0;
+                // Default reference-style palette: Gold / Teal / Soft Green
+                final Color defaultTileColor = i % 5 == 0
+                    ? const Color(0xFF38A89D)
+                    : (i % 7 == 0
+                        ? const Color(0xFF8BC34A)
+                        : const Color(0xFFDDA148));
+                final baseBg = item.buttonColorValue != null
+                    ? Color(item.buttonColorValue!)
+                    : defaultTileColor;
+                final customTextColor = item.textColorValue != null
+                    ? Color(item.textColorValue!)
+                    : null;
+                final titleColor = customTextColor ??
+                    (baseBg.computeLuminance() < 0.42
+                        ? Colors.white
+                        : Colors.black87);
+                final fontWeight = item.fontStyleType.contains('bold')
+                    ? FontWeight.bold
+                    : FontWeight.normal;
+                final fontStyle = item.fontStyleType.contains('italic')
+                    ? FontStyle.italic
+                    : FontStyle.normal;
+
+                return Material(
+                  color: baseBg,
+                  borderRadius: BorderRadius.circular(6),
+                  elevation: qty > 0 ? 4 : 1,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => _addToCart(item.id),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: qty > 0 ? Colors.white : Colors.black26,
+                          width: qty > 0 ? 2.4 : 1,
                         ),
                       ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: () => _addToCart(item.id),
-                        child: Padding(
-                          padding: const EdgeInsets.all(10),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            item.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: titleColor,
+                              fontWeight: fontWeight,
+                              fontStyle: fontStyle,
+                              fontSize: 12,
+                            ),
+                          ),
+                          Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    item.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: titleColor,
-                                      fontWeight: fontWeight,
-                                      fontStyle: fontStyle,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                  Text(
-                                    item.category,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      color: subColor,
-                                      fontStyle: fontStyle,
-                                    ),
-                                  ),
-                                ],
+                              Text(
+                                PnLEngine.formatMoney(item.sellingPrice, c),
+                                style: TextStyle(
+                                  color: titleColor,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 11,
+                                ),
                               ),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    PnLEngine.formatMoney(item.sellingPrice, c),
-                                    style: TextStyle(
-                                      color: priceColor,
+                              if (qty > 0)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black87,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Text(
+                                    '×$qty',
+                                    style: const TextStyle(
+                                      color: Colors.amber,
                                       fontWeight: FontWeight.bold,
-                                      fontStyle: fontStyle,
-                                      fontSize: 12,
+                                      fontSize: 11,
                                     ),
                                   ),
-                                  if (qty > 0)
-                                    Row(
-                                      children: [
-                                        GestureDetector(
-                                          onTap: () => _removeFromCart(item.id),
-                                          child: const Icon(Icons.remove_circle,
-                                              size: 20,
-                                              color: AppTheme.lossRed),
-                                        ),
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                              horizontal: 6),
-                                          child: Text('$qty',
-                                              style: TextStyle(
-                                                color: titleColor,
-                                                fontWeight: FontWeight.bold,
-                                              )),
-                                        ),
-                                      ],
-                                    ),
-                                ],
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+    );
+  }
+
+  Widget _buildCenterCartAndNumpad(
+      int totalQty, double netTotal, bool isAr, String c, bool showNumpad) {
+    return Container(
+      color: const Color(0xFFCFD8DC),
+      child: Column(
+        children: [
+          // Dark Summary Header
+          Container(
+            color: const Color(0xFF37474F),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '${isAr ? 'إجمالي كميات:' : 'Qty:'} $totalQty',
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12),
+                ),
+                Text(
+                  '${isAr ? 'إجمالي مبيعات:' : 'Total:'} ${PnLEngine.formatMoney(netTotal, c)}',
+                  style: const TextStyle(
+                      color: Colors.amber,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          // Search / Barcode Bar
+          Padding(
+            padding: const EdgeInsets.all(4),
+            child: TextField(
+              onChanged: (v) => setState(() => _searchQuery = v.trim()),
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: Colors.white,
+                hintText:
+                    isAr ? 'بحث / Barcode / QR...' : 'Search / Barcode...',
+                prefixIcon: const Icon(Icons.qr_code_scanner, size: 16),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              ),
+            ),
+          ),
+          // White Order Items List
+          Expanded(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 4),
+              color: Colors.white,
+              child: _cart.isEmpty
+                  ? Center(
+                      child: Text(
+                        isAr
+                            ? 'اضغط على الأصناف لإضافتها'
+                            : 'Tap items to add',
+                        style: TextStyle(
+                            color: Colors.grey.shade500, fontSize: 12),
+                      ),
+                    )
+                  : ListView(
+                      children: _cart.entries.map((entry) {
+                        final item = widget.state.menuItems
+                            .where((m) => m.id == entry.key)
+                            .firstOrNull;
+                        if (item == null) return const SizedBox.shrink();
+                        return ListTile(
+                          dense: true,
+                          visualDensity: VisualDensity.compact,
+                          title: Text(item.name,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 12)),
+                          subtitle: Text(
+                              '${entry.value} × ${PnLEngine.formatMoney(item.sellingPrice, c)}',
+                              style: const TextStyle(fontSize: 11)),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                PnLEngine.formatMoney(
+                                    item.sellingPrice * entry.value, c),
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: AppTheme.primary,
+                                    fontSize: 12),
+                              ),
+                              IconButton(
+                                icon: const Icon(Icons.remove_circle_outline,
+                                    size: 18, color: AppTheme.lossRed),
+                                onPressed: () => _removeFromCart(item.id),
                               ),
                             ],
                           ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-        ),
-
-        // Checkout Action Bar
-        if (_cart.isNotEmpty)
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.08),
-                  blurRadius: 10,
-                  offset: const Offset(0, -3),
-                ),
-              ],
+                        );
+                      }).toList(),
+                    ),
             ),
-            child: Row(
-              children: [
+          ),
+          if (showNumpad) _buildNavyNumpad(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNavyNumpad() {
+    const rows = [
+      ['1', '2', '3', '←', '1/2', '1/4'],
+      ['4', '5', '6', '.', '1/8', '2/3'],
+      ['7', '8', '9', '0', '3/4', '1/3'],
+    ];
+    return Container(
+      color: const Color(0xFF0D1B4C),
+      padding: const EdgeInsets.all(4),
+      child: Column(
+        children: rows
+            .map((r) => Row(
+                  children: r
+                      .map((k) => Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.all(2),
+                              child: InkWell(
+                                onTap: () => _handleNumpadKey(k),
+                                child: Container(
+                                  height: 36,
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: k.contains('/')
+                                        ? const Color(0xFF8E4427)
+                                        : const Color(0xFF1A237E),
+                                    borderRadius: BorderRadius.circular(4),
+                                    border: Border.all(
+                                        color: Colors.white24, width: 0.8),
+                                  ),
+                                  child: Text(
+                                    k,
+                                    style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ))
+                      .toList(),
+                ))
+            .toList(),
+      ),
+    );
+  }
+
+  void _handleNumpadKey(String key) {
+    if (_cart.isEmpty) return;
+    final lastKey = _cart.keys.last;
+    if (key == '←') {
+      _removeFromCart(lastKey);
+    } else if (int.tryParse(key) != null && int.parse(key) > 0) {
+      setState(() => _cart[lastKey] = int.parse(key));
+    }
+  }
+
+  Widget _buildColoredActionColumn(bool isAr) {
+    final perms = widget.state.perms;
+    return Container(
+      color: const Color(0xFF263238),
+      padding: const EdgeInsets.all(6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (perms.canSendToKitchen)
+            _actionTile(
+              label: isAr ? 'إرسال للتجهيز' : 'Send to Prep',
+              icon: Icons.soup_kitchen_outlined,
+              color: const Color(0xFFE67E22),
+              height: 58,
+              onTap: _openSendToKitchenDialog,
+            ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: _actionTile(
+                  label: isAr ? 'التصنيفات' : 'Cats',
+                  icon: Icons.category_outlined,
+                  color: const Color(0xFFEAB308),
+                  height: 48,
+                  onTap: () => setState(() => _selectedCategory = 'الكل'),
+                ),
+              ),
+              const SizedBox(width: 4),
+              if (perms.canHoldOrder)
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${_cart.values.fold(0, (a, b) => a + b)} ${isAr ? 'أصناف' : 'items'} • ${channelLabel(_channel, isAr)}',
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      Text(
-                        PnLEngine.formatMoney(_cartSubtotal, c),
-                        style: const TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.bold,
-                            color: AppTheme.primary),
-                      ),
-                    ],
+                  child: _actionTile(
+                    label: isAr ? 'تعليق' : 'Note',
+                    icon: Icons.note_add_outlined,
+                    color: const Color(0xFF0284C7),
+                    height: 48,
+                    onTap: _showQuickNoteDialog,
                   ),
                 ),
-                if (_channel == SalesChannel.dineIn &&
-                    widget.state.perms.canSendToKitchen) ...[
-                  ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.amber.shade800,
-                    ),
-                    onPressed: _openSendToKitchenDialog,
-                    icon: const Icon(Icons.soup_kitchen_outlined, size: 18),
-                    label: Text(
-                      isAr ? 'إرسال للتجهيز' : 'To Kitchen',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 12),
-                    ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              if (perms.canClearCart)
+                Expanded(
+                  child: _actionTile(
+                    label: isAr ? 'مسح' : 'Clear',
+                    icon: Icons.cleaning_services_outlined,
+                    color: const Color(0xFF16A34A),
+                    height: 48,
+                    onTap: () => setState(() => _cart.clear()),
                   ),
-                  if (widget.state.perms.canCollectCash)
-                    const SizedBox(width: 6),
-                ],
-                if (widget.state.perms.canCollectCash ||
-                    _channel != SalesChannel.dineIn)
-                  ElevatedButton.icon(
-                    onPressed: _openCheckoutDialog,
-                    icon: const Icon(Icons.payments_outlined, size: 18),
-                    label: Text(
-                      isAr ? 'الدفع والطباعة' : 'Pay & Print',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 12),
-                    ),
+                ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: _actionTile(
+                  label: isAr ? 'الإلغاء' : 'Cancel',
+                  icon: Icons.cancel_outlined,
+                  color: const Color(0xFF3949AB),
+                  height: 48,
+                  onTap: () => setState(() {
+                    _cart.clear();
+                    _discCtrl.text = '0';
+                    _notesCtrl.clear();
+                  }),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (perms.canCollectCash)
+            _actionTile(
+              label: isAr ? 'إنهاء كاش' : 'Instant Cash',
+              icon: Icons.payments,
+              color: const Color(0xFF8E24AA),
+              height: 50,
+              onTap: _instantCashCheckout,
+            ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              if (perms.canChangePrice)
+                Expanded(
+                  child: _actionTile(
+                    label: isAr ? 'خدمات' : 'Service',
+                    icon: Icons.miscellaneous_services,
+                    color: const Color(0xFF00897B),
+                    height: 48,
+                    onTap: _showServiceFeeDialog,
                   ),
+                ),
+              if (perms.canChangePrice && perms.canApplyDiscount)
+                const SizedBox(width: 4),
+              if (perms.canApplyDiscount)
+                Expanded(
+                  child: _actionTile(
+                    label: isAr ? '% خصومات' : 'Discount',
+                    icon: Icons.percent,
+                    color: const Color(0xFF1E88E5),
+                    height: 48,
+                    onTap: _showQuickDiscountDialog,
+                  ),
+                ),
+            ],
+          ),
+          const Spacer(),
+          if (perms.canCollectCash || _channel != SalesChannel.dineIn)
+            _actionTile(
+              label: isAr ? 'طرق وملحقات السداد' : 'Pay & Print',
+              icon: Icons.point_of_sale,
+              color: const Color(0xFFC2185B),
+              height: 58,
+              onTap: _openCheckoutDialog,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCompactActionStrip(bool isAr) {
+    final perms = widget.state.perms;
+    return Container(
+      color: const Color(0xFF263238),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            if (perms.canSendToKitchen)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: _actionTile(
+                  label: isAr ? 'إرسال للتجهيز' : 'To Kitchen',
+                  icon: Icons.soup_kitchen_outlined,
+                  color: const Color(0xFFE67E22),
+                  height: 44,
+                  width: 118,
+                  onTap: _openSendToKitchenDialog,
+                ),
+              ),
+            if (perms.canCollectCash)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: _actionTile(
+                  label: isAr ? 'إنهاء كاش' : 'Instant Cash',
+                  icon: Icons.payments,
+                  color: const Color(0xFF8E24AA),
+                  height: 44,
+                  width: 105,
+                  onTap: _instantCashCheckout,
+                ),
+              ),
+            if (perms.canCollectCash || _channel != SalesChannel.dineIn)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: _actionTile(
+                  label: isAr ? 'طرق السداد' : 'Pay & Print',
+                  icon: Icons.point_of_sale,
+                  color: const Color(0xFFC2185B),
+                  height: 44,
+                  width: 110,
+                  onTap: _openCheckoutDialog,
+                ),
+              ),
+            if (perms.canApplyDiscount)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: _actionTile(
+                  label: isAr ? 'خصم %' : 'Disc',
+                  icon: Icons.percent,
+                  color: const Color(0xFF1E88E5),
+                  height: 44,
+                  width: 82,
+                  onTap: _showQuickDiscountDialog,
+                ),
+              ),
+            if (perms.canHoldOrder)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 6),
+                child: _actionTile(
+                  label: isAr ? 'تعليق' : 'Note',
+                  icon: Icons.note_add_outlined,
+                  color: const Color(0xFF0284C7),
+                  height: 44,
+                  width: 82,
+                  onTap: _showQuickNoteDialog,
+                ),
+              ),
+            if (perms.canClearCart)
+              _actionTile(
+                label: isAr ? 'مسح' : 'Clear',
+                icon: Icons.cleaning_services_outlined,
+                color: const Color(0xFF16A34A),
+                height: 44,
+                width: 78,
+                onTap: () => setState(() => _cart.clear()),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _actionTile({
+    required String label,
+    required IconData icon,
+    required Color color,
+    required double height,
+    double? width,
+    required VoidCallback onTap,
+  }) {
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Material(
+        color: color,
+        borderRadius: BorderRadius.circular(6),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(6),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: Colors.white, size: 17),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 10),
+                ),
               ],
             ),
           ),
-      ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _instantCashCheckout() async {
+    if (_cart.isEmpty) return;
+    final isAr = widget.state.isAr;
+    final lines = _buildCartLineItems();
+    final disc = widget.state.perms.canApplyDiscount
+        ? (double.tryParse(_discCtrl.text) ?? 0)
+        : 0.0;
+    final fee = double.tryParse(_delivFeeCtrl.text) ?? 0.0;
+    final grandTotal =
+        (_cartSubtotal - disc + fee).clamp(0.0, double.infinity);
+
+    final order = await widget.state.completePosOrder(
+      items: lines,
+      channel: _channel,
+      paymentMethod: PaymentMethod.cash,
+      discount: disc,
+      deliveryFee: fee,
+      paidAmount: grandTotal,
+      tableNumber: _tableCtrl.text.trim(),
+      customerName: _custNameCtrl.text.trim(),
+      customerPhone: _custPhoneCtrl.text.trim(),
+      customerAddress: _custAddrCtrl.text.trim(),
+      driverName: _driverCtrl.text.trim(),
+      kitchenNotes: _notesCtrl.text.trim(),
+      status: 'محاسب عليها',
+    );
+    setState(() {
+      _cart.clear();
+      _discCtrl.text = '0';
+      _notesCtrl.clear();
+    });
+    if (widget.state.perms.canPrintReceipt) {
+      await PrintService.printPosReceipt(
+        order: order,
+        settings: widget.state.settings,
+      );
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(isAr
+              ? 'تم إنهاء الأوردر كاش (#${order.orderNumber})'
+              : 'Cash order #${order.orderNumber} completed'),
+          backgroundColor: AppTheme.profitGreen,
+        ),
+      );
+    }
+  }
+
+  Future<void> _showQuickNoteDialog() async {
+    final isAr = widget.state.isAr;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isAr ? 'إضافة تعليق للأوردر' : 'Order Note'),
+        content: TextField(
+          controller: _notesCtrl,
+          decoration: InputDecoration(
+              labelText: isAr ? 'الملاحظة / التعليق' : 'Note'),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(isAr ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showQuickDiscountDialog() async {
+    final isAr = widget.state.isAr;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isAr ? 'خصم على الفاتورة' : 'Invoice Discount'),
+        content: TextField(
+          controller: _discCtrl,
+          keyboardType: TextInputType.number,
+          decoration:
+              InputDecoration(labelText: isAr ? 'قيمة الخصم' : 'Discount'),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () {
+              setState(() {});
+              Navigator.pop(ctx);
+            },
+            child: Text(isAr ? 'تطبيق' : 'Apply'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showServiceFeeDialog() async {
+    final isAr = widget.state.isAr;
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isAr ? 'رسوم خدمة / توصيل' : 'Service / Delivery Fee'),
+        content: TextField(
+          controller: _delivFeeCtrl,
+          keyboardType: TextInputType.number,
+          decoration: InputDecoration(labelText: isAr ? 'القيمة' : 'Amount'),
+        ),
+        actions: [
+          ElevatedButton(
+            onPressed: () {
+              setState(() {});
+              Navigator.pop(ctx);
+            },
+            child: Text(isAr ? 'تطبيق' : 'Apply'),
+          ),
+        ],
+      ),
     );
   }
 }

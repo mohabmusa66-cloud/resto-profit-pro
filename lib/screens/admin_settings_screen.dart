@@ -246,7 +246,36 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 ),
                 title: Text(u.fullName,
                     style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text('${u.username} • ${_roleLabel(u.role, isAr)}'),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        '${u.username} • ${_roleLabel(u.role, isAr)} • (${u.permissions.grantedCount}/30 ${isAr ? 'صلاحية' : 'perms'})'),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 2,
+                      children: [
+                        if (u.permissions.canAccessDineIn)
+                          _permDotChip(isAr ? 'صالة' : 'Hall', Colors.teal),
+                        if (u.permissions.canCollectCash)
+                          _permDotChip(isAr ? 'كاش' : 'Cash', Colors.green),
+                        if (u.permissions.canAccessCallCenter)
+                          _permDotChip(
+                              isAr ? 'كول سنتر' : 'CallCenter', Colors.blue),
+                        if (u.permissions.canAccessDelivery)
+                          _permDotChip(
+                              isAr ? 'دليفري' : 'Delivery', Colors.orange),
+                        if (u.permissions.canEditMenu)
+                          _permDotChip(isAr ? 'منيو' : 'Menu', Colors.purple),
+                        if (u.permissions.canViewPnL)
+                          _permDotChip('P&L', Colors.indigo),
+                        if (u.permissions.canManageHR)
+                          _permDotChip('HR', Colors.brown),
+                      ],
+                    ),
+                  ],
+                ),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -930,218 +959,217 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                   },
                 ),
                 const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ActionChip(
+                      avatar: const Icon(Icons.done_all,
+                          size: 16, color: Colors.green),
+                      label: Text(isAr ? 'تحديد الكل' : 'Grant All',
+                          style: const TextStyle(fontSize: 11)),
+                      onPressed: () =>
+                          setS(() => perms = UserPermissions.adminDefaults()),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.remove_done,
+                          size: 16, color: Colors.red),
+                      label: Text(isAr ? 'إلغاء الكل' : 'Revoke All',
+                          style: const TextStyle(fontSize: 11)),
+                      onPressed: () =>
+                          setS(() => perms = UserPermissions.allRevoked()),
+                    ),
+                    ActionChip(
+                      avatar: const Icon(Icons.restart_alt,
+                          size: 16, color: Colors.blue),
+                      label: Text(isAr ? 'افتراضي الدور' : 'Role Default',
+                          style: const TextStyle(fontSize: 11)),
+                      onPressed: () => setS(
+                          () => perms = UserPermissions.defaultsForRole(role)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 Text(
-                  isAr
-                      ? 'صلاحيات قنوات البيع (POS):'
-                      : 'POS Channel Permissions:',
+                  '${isAr ? '1. قنوات البيع (POS)' : '1. POS Channels'} (${perms.grantedCount}/30):',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, color: AppTheme.primary),
                 ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'الدخول لشاشة البيع (POS)' : 'Access POS'),
-                  value: perms.canAccessPOS,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canAccessPOS: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'الصالة والترابيزات' : 'Dine-in Hall'),
-                  value: perms.canAccessDineIn,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canAccessDineIn: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'التيك أواي' : 'Takeaway'),
-                  value: perms.canAccessTakeaway,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canAccessTakeaway: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'الدليفري' : 'Delivery'),
-                  value: perms.canAccessDelivery,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canAccessDelivery: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'الكول سنتر' : 'Call Center'),
-                  value: perms.canAccessCallCenter,
-                  onChanged: (v) => setS(
-                      () => perms = perms.copyWith(canAccessCallCenter: v)),
-                ),
+                _permToggle(
+                    isAr ? 'الدخول لشاشة البيع (POS)' : 'Access POS',
+                    perms.canAccessPOS,
+                    (v) => setS(() => perms = perms.copyWith(canAccessPOS: v))),
+                _permToggle(
+                    isAr ? 'الصالة والترابيزات' : 'Dine-in Hall',
+                    perms.canAccessDineIn,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canAccessDineIn: v))),
+                _permToggle(
+                    isAr ? 'التيك أواي' : 'Takeaway',
+                    perms.canAccessTakeaway,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canAccessTakeaway: v))),
+                _permToggle(
+                    isAr ? 'الدليفري' : 'Delivery',
+                    perms.canAccessDelivery,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canAccessDelivery: v))),
+                _permToggle(
+                    isAr ? 'الكول سنتر' : 'Call Center',
+                    perms.canAccessCallCenter,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canAccessCallCenter: v))),
+                _permToggle(
+                    isAr
+                        ? 'تطبيقات التوصيل الخارجية (طلبات/مرسول)'
+                        : 'External Delivery Apps',
+                    perms.canAccessExternalApps,
+                    (v) => setS(() =>
+                        perms = perms.copyWith(canAccessExternalApps: v))),
                 const Divider(),
                 Text(
                   isAr
-                      ? 'صلاحيات الترابيزات والتحصيل:'
-                      : 'Table & Cashier Permissions:',
+                      ? '2. الترابيزات والتحصيل والكاشير:'
+                      : '2. Tables, Kitchen & Checkout:',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, color: AppTheme.primary),
                 ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr
-                      ? 'تحويل الأوردر للتجهيز/المطبخ (بدون كاش)'
-                      : 'Send to Kitchen (No Cash)'),
-                  value: perms.canSendToKitchen,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canSendToKitchen: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr
-                      ? 'تحصيل الكاش وتقفيل الترابيزة'
-                      : 'Collect Cash & Settle'),
-                  value: perms.canCollectCash,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canCollectCash: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                      isAr ? 'تحويل ودمج الترابيزات' : 'Transfer / Merge Tables'),
-                  value: perms.canTransferTable,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canTransferTable: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'تقسيم الفاتورة' : 'Split Bill'),
-                  value: perms.canSplitBill,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canSplitBill: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'عمل خصم على الفاتورة' : 'Apply Discount'),
-                  value: perms.canApplyDiscount,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canApplyDiscount: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                      isAr ? 'تقفيل الوردية وطباعة البرنت' : 'Close Shift'),
-                  value: perms.canCloseShift,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canCloseShift: v)),
-                ),
+                _permToggle(
+                    isAr
+                        ? 'تحويل الأوردر للتجهيز/المطبخ (بدون كاش)'
+                        : 'Send to Kitchen (No Cash)',
+                    perms.canSendToKitchen,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canSendToKitchen: v))),
+                _permToggle(
+                    isAr
+                        ? 'تحصيل الكاش وتقفيل الترابيزة'
+                        : 'Collect Cash & Settle',
+                    perms.canCollectCash,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canCollectCash: v))),
+                _permToggle(
+                    isAr ? 'تحويل ودمج الترابيزات' : 'Transfer / Merge Tables',
+                    perms.canTransferTable,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canTransferTable: v))),
+                _permToggle(
+                    isAr ? 'تقسيم الفاتورة على الأفراد' : 'Split Bill',
+                    perms.canSplitBill,
+                    (v) => setS(() => perms = perms.copyWith(canSplitBill: v))),
+                _permToggle(
+                    isAr ? 'إضافة تعليق / تعليق الأوردر' : 'Hold / Add Note',
+                    perms.canHoldOrder,
+                    (v) => setS(() => perms = perms.copyWith(canHoldOrder: v))),
+                _permToggle(
+                    isAr ? 'مسح الفاتورة الحالية' : 'Clear Cart',
+                    perms.canClearCart,
+                    (v) => setS(() => perms = perms.copyWith(canClearCart: v))),
+                _permToggle(
+                    isAr ? 'إضافة خدمات / تغيير السعر' : 'Service / Change Price',
+                    perms.canChangePrice,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canChangePrice: v))),
+                _permToggle(
+                    isAr ? 'عمل خصم على الفاتورة' : 'Apply Discount',
+                    perms.canApplyDiscount,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canApplyDiscount: v))),
+                _permToggle(
+                    isAr ? 'طباعة الريسيت والشيك' : 'Print Receipt',
+                    perms.canPrintReceipt,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canPrintReceipt: v))),
+                _permToggle(
+                    isAr ? 'تقفيل الوردية وطباعة البرنت' : 'Close Shift',
+                    perms.canCloseShift,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canCloseShift: v))),
                 const Divider(),
                 Text(
                   isAr
-                      ? 'الأوردرات والإدارة والتقارير:'
-                      : 'Orders & Admin Permissions:',
+                      ? '3. الأوردرات والهالك والمصروفات:'
+                      : '3. Orders, Waste & Expenses:',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, color: AppTheme.primary),
                 ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'عرض سجل الأوردرات' : 'View Order List'),
-                  value: perms.canViewOrders,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canViewOrders: v)),
+                _permToggle(
+                    isAr ? 'عرض سجل الأوردرات' : 'View Order List',
+                    perms.canViewOrders,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canViewOrders: v))),
+                _permToggle(
+                    isAr ? 'إلغاء الأوردرات من المبيعات' : 'Cancel Orders',
+                    perms.canCancelOrders,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canCancelOrders: v))),
+                _permToggle(
+                    isAr ? 'تسجيل الهالك' : 'Log Waste',
+                    perms.canLogWaste,
+                    (v) => setS(() => perms = perms.copyWith(canLogWaste: v))),
+                _permToggle(
+                    isAr ? 'تسجيل المصروف النثري' : 'Log Petty Cash',
+                    perms.canLogPettyCash,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canLogPettyCash: v))),
+                _permToggle(
+                    isAr ? 'إدخال المصاريف والأجور' : 'Edit Expenses',
+                    perms.canEditExpenses,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canEditExpenses: v))),
+                const Divider(),
+                Text(
+                  isAr
+                      ? '4. المنيو والتقارير والإدارة:'
+                      : '4. Menu, Reports & Admin:',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.bold, color: AppTheme.primary),
                 ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr
-                      ? 'إلغاء الأوردرات من المبيعات'
-                      : 'Cancel Orders'),
-                  value: perms.canCancelOrders,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canCancelOrders: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'تسجيل الهالك' : 'Log Waste'),
-                  value: perms.canLogWaste,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canLogWaste: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'تسجيل المصروف النثري' : 'Log Petty Cash'),
-                  value: perms.canLogPettyCash,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canLogPettyCash: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'عرض المنيو والأسعار' : 'View Menu'),
-                  value: perms.canViewMenu,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canViewMenu: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr
-                      ? 'تعديل الأصناف والأسعار والألوان'
-                      : 'Edit Menu & Styles'),
-                  value: perms.canEditMenu,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canEditMenu: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'الاطلاع على P&L' : 'View P&L'),
-                  value: perms.canViewPnL,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canViewPnL: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                      isAr ? 'إدخال المصاريف والأجور' : 'Edit Expenses'),
-                  value: perms.canEditExpenses,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canEditExpenses: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(isAr ? 'إدارة الموارد البشرية (HR)' : 'Manage HR'),
-                  value: perms.canManageHR,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canManageHR: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                      isAr ? 'إدارة الحسابات والصلاحيات' : 'Manage Users'),
-                  value: perms.canManageUsers,
-                  onChanged: (v) =>
-                      setS(() => perms = perms.copyWith(canManageUsers: v)),
-                ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                      isAr ? 'إعدادات الطابعات والنظام' : 'Configure Printers'),
-                  value: perms.canConfigurePrinter,
-                  onChanged: (v) => setS(
-                      () => perms = perms.copyWith(canConfigurePrinter: v)),
-                ),
+                _permToggle(
+                    isAr ? 'عرض المنيو والأسعار' : 'View Menu',
+                    perms.canViewMenu,
+                    (v) => setS(() => perms = perms.copyWith(canViewMenu: v))),
+                _permToggle(
+                    isAr
+                        ? 'تعديل الأصناف والأسعار والألوان'
+                        : 'Edit Menu & Styles',
+                    perms.canEditMenu,
+                    (v) => setS(() => perms = perms.copyWith(canEditMenu: v))),
+                _permToggle(
+                    isAr ? 'تعديل أسعار الخامات والمخزون' : 'Manage Ingredients',
+                    perms.canManageIngredients,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canManageIngredients: v))),
+                _permToggle(
+                    isAr ? 'الاطلاع على تقرير P&L' : 'View P&L',
+                    perms.canViewPnL,
+                    (v) => setS(() => perms = perms.copyWith(canViewPnL: v))),
+                _permToggle(
+                    isAr
+                        ? 'طباعة تقارير المبيعات السريعة'
+                        : 'Print Sales Summaries',
+                    perms.canViewReportsSummary,
+                    (v) => setS(() =>
+                        perms = perms.copyWith(canViewReportsSummary: v))),
+                _permToggle(
+                    isAr ? 'إدارة الموارد البشرية (HR)' : 'Manage HR',
+                    perms.canManageHR,
+                    (v) => setS(() => perms = perms.copyWith(canManageHR: v))),
+                _permToggle(
+                    isAr ? 'إدارة وسحب جهاز البصمة' : 'Fingerprint Device',
+                    perms.canAccessFingerprint,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canAccessFingerprint: v))),
+                _permToggle(
+                    isAr ? 'إدارة الحسابات والصلاحيات' : 'Manage Users',
+                    perms.canManageUsers,
+                    (v) =>
+                        setS(() => perms = perms.copyWith(canManageUsers: v))),
+                _permToggle(
+                    isAr ? 'إعدادات الطابعات والنظام' : 'Configure Printers',
+                    perms.canConfigurePrinter,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canConfigurePrinter: v))),
               ],
             ),
           ),
@@ -1250,6 +1278,47 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _permDotChip(String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 10, fontWeight: FontWeight.bold, color: color)),
+        ],
+      ),
+    );
+  }
+
+  Widget _permToggle(
+      String title, bool value, ValueChanged<bool?> onChanged) {
+    return CheckboxListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      secondary: Icon(
+        value ? Icons.circle : Icons.circle_outlined,
+        size: 12,
+        color: value ? Colors.green : Colors.grey.shade400,
+      ),
+      title: Text(title, style: const TextStyle(fontSize: 13)),
+      value: value,
+      onChanged: onChanged,
     );
   }
 }
