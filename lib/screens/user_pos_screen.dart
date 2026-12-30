@@ -2021,6 +2021,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                         child: SizedBox(
                           height: 32,
                           child: DropdownButtonFormField<String>(
+                            key: ValueKey(_selectedBranch),
                             initialValue: widget.state.settings.branches
                                     .contains(_selectedBranch)
                                 ? _selectedBranch
@@ -2084,6 +2085,11 @@ class _UserPosScreenState extends State<UserPosScreen> {
                                     if (!z.isCustom) {
                                       _delivFeeCtrl.text =
                                           z.fee.toStringAsFixed(0);
+                                    }
+                                    if (z.branchName.isNotEmpty &&
+                                        widget.state.settings.branches
+                                            .contains(z.branchName)) {
+                                      _selectedBranch = z.branchName;
                                     }
                                   });
                                 },

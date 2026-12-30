@@ -1,7 +1,9 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/app_models.dart';
+import '../services/branch_sync_service.dart';
 import '../services/print_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
@@ -18,6 +20,7 @@ class AdminSettingsScreen extends StatefulWidget {
 }
 
 class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
+  String? _detectedPublicIp;
   late TextEditingController _nameCtrl;
   late TextEditingController _vatCtrl;
   late TextEditingController _commCtrl;
@@ -858,12 +861,12 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         ),
         const SizedBox(height: 16),
 
-        // Branches Management (إدارة الفروع)
+        // Branches Management (إدارة الفروع والربط بالإنترنت)
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
-              isAr ? 'إدارة الفروع' : 'Branches',
+              isAr ? 'إدارة الفروع (الربط عبر الإنترنت)' : 'Branches & Internet IP',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
             ElevatedButton.icon(
@@ -875,26 +878,174 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         ),
         const SizedBox(height: 6),
         Card(
+          color: Colors.teal.shade50,
           child: Padding(
             padding: const EdgeInsets.all(10),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: s.branches.asMap().entries.map((e) {
-                return InputChip(
-                  label: Text(e.value, style: const TextStyle(fontSize: 12)),
-                  onPressed: () => _showBranchDialog(context,
-                      editIndex: e.key, initial: e.value),
-                  onDeleted: () {
-                    final updated = List<String>.from(s.branches)
-                      ..removeAt(e.key);
-                    widget.state.updateSettings(s.copyWith(branches: updated));
-                  },
-                );
-              }).toList(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      BranchSyncService.isListening
+                          ? Icons.cloud_done
+                          : Icons.cloud_off,
+                      color: BranchSyncService.isListening
+                          ? AppTheme.profitGreen
+                          : AppTheme.lossRed,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isAr
+                            ? 'جهازك الحالي (${s.currentDeviceBranchName}) — استقبال الطلبات على بورت ${s.receiverPort}: ${BranchSyncService.isListening ? 'يعمل' : 'متوقف'}'
+                            : 'This device (${s.currentDeviceBranchName}) — Port ${s.receiverPort}: ${BranchSyncService.isListening ? 'Listening' : 'Stopped'}',
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, fontSize: 12),
+                      ),
+                    ),
+                    Switch(
+                      value: s.enableOrderReceiver,
+                      onChanged: (v) => widget.state.updateSettings(
+                          s.copyWith(enableOrderReceiver: v)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.public, size: 16),
+                      label: Text(
+                        isAr
+                            ? 'معرفة أي بي الإنترنت لجهازي'
+                            : 'Detect Public IP',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      onPressed: () async {
+                        final ip = await BranchSyncService.fetchPublicIp();
+                        if (!mounted) return;
+                        setState(() => _detectedPublicIp = ip ?? 'تعذر الجلب');
+                      },
+                    ),
+                    if (_detectedPublicIp != null)
+                      ActionChip(
+                        avatar: const Icon(Icons.copy, size: 14),
+                        label: Text(
+                          'IP: $_detectedPublicIp:${s.receiverPort}',
+                          style: const TextStyle(
+                              fontSize: 11, fontWeight: FontWeight.bold),
+                        ),
+                        onPressed: () {
+                          Clipboard.setData(ClipboardData(
+                              text: '$_detectedPublicIp:${s.receiverPort}'));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(isAr
+                                  ? 'تم نسخ عنوان الإنترنت'
+                                  : 'Public IP copied'),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ],
             ),
           ),
         ),
+        const SizedBox(height: 6),
+        ...s.branchConfigs.asMap().entries.map((e) {
+          final b = e.value;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 6),
+            child: ListTile(
+              dense: true,
+              leading: Icon(
+                b.isCurrentDevice ? Icons.computer : Icons.store,
+                color: b.isCurrentDevice ? AppTheme.profitGreen : AppTheme.primary,
+              ),
+              title: Row(
+                children: [
+                  Flexible(
+                    child: Text(b.name,
+                        style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                  if (b.isCurrentDevice) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.green.shade100,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        isAr ? 'هذا الجهاز' : 'This Device',
+                        style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.green.shade900),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              subtitle: Text(
+                b.publicIp.trim().isEmpty
+                    ? (isAr ? 'أي بي الإنترنت: غير محدد' : 'Public IP: Not set')
+                    : 'IP: ${b.publicIp}:${b.port}',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: b.publicIp.trim().isEmpty
+                      ? Colors.grey
+                      : Colors.teal.shade800,
+                ),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: isAr ? 'اختبار الاتصال' : 'Ping Branch',
+                    icon: const Icon(Icons.network_check,
+                        size: 18, color: Colors.teal),
+                    onPressed: () async {
+                      final res = await BranchSyncService.pingBranch(b);
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(res.message),
+                          backgroundColor: res.success
+                              ? AppTheme.profitGreen
+                              : AppTheme.lossRed,
+                        ),
+                      );
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    onPressed: () => _showBranchDialog(context,
+                        editIndex: e.key, existing: b),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline,
+                        size: 18, color: AppTheme.lossRed),
+                    onPressed: () {
+                      final updated = List<BranchConfig>.from(s.branchConfigs)
+                        ..removeAt(e.key);
+                      widget.state
+                          .updateSettings(s.copyWith(branchConfigs: updated));
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
         const SizedBox(height: 16),
 
         // Delivery Zones Management (إدارة مناطق التوصيل وخدماتها)
@@ -915,6 +1066,12 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         const SizedBox(height: 6),
         ...s.deliveryZones.asMap().entries.map((e) {
           final z = e.value;
+          final feeLabel = z.isCustom
+              ? (isAr ? 'خدمة خاصة (إدخال يدوي)' : 'Custom manual fee')
+              : '${isAr ? 'خدمة التوصيل:' : 'Fee:'} ${z.fee.toStringAsFixed(0)} ${s.currencySymbol}';
+          final branchLabel = z.branchName.isNotEmpty
+              ? ' • ${isAr ? 'الفرع:' : 'Branch:'} ${z.branchName}'
+              : '';
           return Card(
             margin: const EdgeInsets.only(bottom: 6),
             child: ListTile(
@@ -925,9 +1082,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
               ),
               title: Text(z.name,
                   style: const TextStyle(fontWeight: FontWeight.bold)),
-              subtitle: Text(z.isCustom
-                  ? (isAr ? 'خدمة خاصة (إدخال يدوي)' : 'Custom manual fee')
-                  : '${isAr ? 'خدمة التوصيل:' : 'Fee:'} ${z.fee.toStringAsFixed(0)} ${s.currencySymbol}'),
+              subtitle: Text('$feeLabel$branchLabel'),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1551,44 +1706,101 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   }
 
   Future<void> _showBranchDialog(BuildContext context,
-      {int? editIndex, String initial = ''}) async {
+      {int? editIndex, BranchConfig? existing}) async {
     final isAr = widget.state.isAr;
-    final ctrl = TextEditingController(text: initial);
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final ipCtrl = TextEditingController(text: existing?.publicIp ?? '');
+    final portCtrl =
+        TextEditingController(text: (existing?.port ?? 8765).toString());
+    bool isCurrentDevice = existing?.isCurrentDevice ?? false;
     await showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(editIndex == null
-            ? (isAr ? 'إضافة فرع جديد' : 'Add Branch')
-            : (isAr ? 'تعديل اسم الفرع' : 'Edit Branch')),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration:
-              InputDecoration(labelText: isAr ? 'اسم الفرع' : 'Branch Name'),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(isAr ? 'إلغاء' : 'Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              final txt = ctrl.text.trim();
-              if (txt.isEmpty) return;
-              final s = widget.state.settings;
-              final updated = List<String>.from(s.branches);
-              if (editIndex != null &&
-                  editIndex >= 0 &&
-                  editIndex < updated.length) {
-                updated[editIndex] = txt;
-              } else {
-                updated.add(txt);
-              }
-              widget.state.updateSettings(s.copyWith(branches: updated));
-              Navigator.pop(ctx);
-            },
-            child: Text(isAr ? 'حفظ' : 'Save'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(existing == null
+              ? (isAr ? 'إضافة فرع جديد' : 'Add Branch')
+              : (isAr ? 'تعديل بيانات الفرع' : 'Edit Branch')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                      labelText: isAr ? 'اسم الفرع' : 'Branch Name'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: ipCtrl,
+                  decoration: InputDecoration(
+                    labelText: isAr
+                        ? 'أي بي الإنترنت للفرع (Public IP)'
+                        : 'Branch Public IP / Domain',
+                    hintText: '41.234.56.78 أو mybranch.ddns.net',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: portCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: isAr ? 'البورت (Port)' : 'Port',
+                    hintText: '8765',
+                  ),
+                ),
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(isAr
+                      ? 'هذا الجهاز يمثل هذا الفرع (لاستقبال الأوردرات)'
+                      : 'This device is this branch (Receiver)'),
+                  value: isCurrentDevice,
+                  onChanged: (v) => setS(() => isCurrentDevice = v ?? false),
+                ),
+              ],
+            ),
           ),
-        ],
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(isAr ? 'إلغاء' : 'Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                final name = nameCtrl.text.trim();
+                if (name.isEmpty) return;
+                final port = int.tryParse(portCtrl.text.trim()) ?? 8765;
+                final s = widget.state.settings;
+                final updated = s.branchConfigs
+                    .map((b) => isCurrentDevice
+                        ? b.copyWith(isCurrentDevice: false)
+                        : b)
+                    .toList();
+                final obj = BranchConfig(
+                  id: existing?.id ??
+                      'b_${DateTime.now().millisecondsSinceEpoch}',
+                  name: name,
+                  publicIp: ipCtrl.text.trim(),
+                  port: port,
+                  isCurrentDevice: isCurrentDevice,
+                );
+                if (editIndex != null &&
+                    editIndex >= 0 &&
+                    editIndex < updated.length) {
+                  updated[editIndex] = obj;
+                } else {
+                  updated.add(obj);
+                }
+                widget.state.updateSettings(s.copyWith(
+                  branchConfigs: updated,
+                  receiverPort: isCurrentDevice ? port : s.receiverPort,
+                ));
+                Navigator.pop(ctx);
+              },
+              child: Text(isAr ? 'حفظ' : 'Save'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1600,6 +1812,11 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     final feeCtrl = TextEditingController(
         text: existing != null ? existing.fee.toStringAsFixed(0) : '20');
     bool isCustom = existing?.isCustom ?? false;
+    final branches = widget.state.settings.branches;
+    String selectedBranch = existing?.branchName.isNotEmpty == true &&
+            branches.contains(existing!.branchName)
+        ? existing.branchName
+        : (branches.isNotEmpty ? branches.first : 'الفرع الرئيسي');
     await showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1615,6 +1832,22 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 decoration: InputDecoration(
                     labelText: isAr ? 'اسم المنطقة' : 'Zone Name'),
               ),
+              const SizedBox(height: 8),
+              if (branches.isNotEmpty)
+                DropdownButtonFormField<String>(
+                  initialValue: selectedBranch,
+                  decoration: InputDecoration(
+                    labelText: isAr
+                        ? 'الفرع المستلم للطلبات'
+                        : 'Target Branch',
+                  ),
+                  items: branches
+                      .map((b) => DropdownMenuItem(value: b, child: Text(b)))
+                      .toList(),
+                  onChanged: (v) {
+                    if (v != null) setS(() => selectedBranch = v);
+                  },
+                ),
               const SizedBox(height: 8),
               if (!isCustom)
                 TextField(
@@ -1650,6 +1883,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                   name: name,
                   fee: fee,
                   isCustom: isCustom,
+                  branchName: selectedBranch,
                 );
                 if (editIndex != null &&
                     editIndex >= 0 &&

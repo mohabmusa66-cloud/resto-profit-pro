@@ -1585,25 +1585,80 @@ class DeliveryDriver {
       );
 }
 
+class BranchConfig {
+  final String id;
+  final String name;
+  final String publicIp; // Internet IP or domain (e.g. 41.x.x.x)
+  final int port;
+  final bool isCurrentDevice;
+
+  const BranchConfig({
+    required this.id,
+    required this.name,
+    this.publicIp = '',
+    this.port = 8765,
+    this.isCurrentDevice = false,
+  });
+
+  BranchConfig copyWith({
+    String? name,
+    String? publicIp,
+    int? port,
+    bool? isCurrentDevice,
+  }) =>
+      BranchConfig(
+        id: id,
+        name: name ?? this.name,
+        publicIp: publicIp ?? this.publicIp,
+        port: port ?? this.port,
+        isCurrentDevice: isCurrentDevice ?? this.isCurrentDevice,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'publicIp': publicIp,
+        'port': port,
+        'isCurrentDevice': isCurrentDevice,
+      };
+
+  factory BranchConfig.fromJson(Map<String, dynamic> json) => BranchConfig(
+        id: json['id'] as String? ??
+            'b_${DateTime.now().millisecondsSinceEpoch}',
+        name: json['name'] as String,
+        publicIp: json['publicIp'] as String? ?? '',
+        port: json['port'] as int? ?? 8765,
+        isCurrentDevice: json['isCurrentDevice'] as bool? ?? false,
+      );
+}
+
 class DeliveryZone {
   final String id;
   final String name;
   final double fee;
   final bool isCustom;
+  final String branchName;
 
   const DeliveryZone({
     required this.id,
     required this.name,
     required this.fee,
     this.isCustom = false,
+    this.branchName = '',
   });
 
-  DeliveryZone copyWith({String? name, double? fee, bool? isCustom}) =>
+  DeliveryZone copyWith({
+    String? name,
+    double? fee,
+    bool? isCustom,
+    String? branchName,
+  }) =>
       DeliveryZone(
         id: id,
         name: name ?? this.name,
         fee: fee ?? this.fee,
         isCustom: isCustom ?? this.isCustom,
+        branchName: branchName ?? this.branchName,
       );
 
   Map<String, dynamic> toJson() => {
@@ -1611,6 +1666,7 @@ class DeliveryZone {
         'name': name,
         'fee': fee,
         'isCustom': isCustom,
+        if (branchName.isNotEmpty) 'branchName': branchName,
       };
 
   factory DeliveryZone.fromJson(Map<String, dynamic> json) => DeliveryZone(
@@ -1618,6 +1674,7 @@ class DeliveryZone {
         name: json['name'] as String,
         fee: (json['fee'] as num?)?.toDouble() ?? 0,
         isCustom: json['isCustom'] as bool? ?? false,
+        branchName: json['branchName'] as String? ?? '',
       );
 }
 
@@ -1635,23 +1692,40 @@ class RestaurantSettings {
     'بدون تقلية وحمص',
   ];
 
-  static const List<String> defaultBranches = [
-    'الفرع الرئيسي',
-    'فرع مدينة نصر',
-    'فرع المهندسين',
+  static const List<BranchConfig> defaultBranchConfigs = [
+    BranchConfig(id: 'b_main', name: 'الفرع الرئيسي', publicIp: '', port: 8765),
+    BranchConfig(
+      id: 'b_demo',
+      name: 'فرع تجريبي',
+      publicIp: '127.0.0.1',
+      port: 8765,
+      isCurrentDevice: true,
+    ),
+    BranchConfig(id: 'b_nasr', name: 'فرع مدينة نصر', publicIp: '', port: 8765),
+    BranchConfig(id: 'b_moh', name: 'فرع المهندسين', publicIp: '', port: 8765),
   ];
 
   static const List<DeliveryZone> defaultDeliveryZones = [
-    DeliveryZone(id: 'z1', name: 'منطقة 1 - وسط البلد', fee: 15),
-    DeliveryZone(id: 'z2', name: 'منطقة 2 - مدينة نصر', fee: 25),
-    DeliveryZone(id: 'z3', name: 'منطقة 3 - مصر الجديدة', fee: 25),
-    DeliveryZone(id: 'z4', name: 'منطقة 4 - المهندسين', fee: 20),
-    DeliveryZone(id: 'z5', name: 'منطقة 5 - الدقي', fee: 20),
-    DeliveryZone(id: 'z6', name: 'منطقة 6 - الزمالك', fee: 25),
-    DeliveryZone(id: 'z7', name: 'منطقة 7 - المعادي', fee: 30),
-    DeliveryZone(id: 'z8', name: 'منطقة 8 - فيصل والهرم', fee: 25),
-    DeliveryZone(id: 'z9', name: 'منطقة 9 - التجمع الخامس', fee: 40),
-    DeliveryZone(id: 'z10', name: 'خدمة خاصة', fee: 0, isCustom: true),
+    DeliveryZone(
+        id: 'z1', name: 'منطقة 1 - وسط البلد', fee: 15, branchName: 'الفرع الرئيسي'),
+    DeliveryZone(
+        id: 'z2', name: 'منطقة 2 - مدينة نصر', fee: 25, branchName: 'فرع مدينة نصر'),
+    DeliveryZone(
+        id: 'z3', name: 'منطقة 3 - مصر الجديدة', fee: 25, branchName: 'فرع مدينة نصر'),
+    DeliveryZone(
+        id: 'z4', name: 'منطقة 4 - المهندسين', fee: 20, branchName: 'فرع المهندسين'),
+    DeliveryZone(
+        id: 'z5', name: 'منطقة 5 - الدقي', fee: 20, branchName: 'فرع المهندسين'),
+    DeliveryZone(
+        id: 'z6', name: 'منطقة 6 - الزمالك', fee: 25, branchName: 'الفرع الرئيسي'),
+    DeliveryZone(
+        id: 'z7', name: 'منطقة 7 - المعادي', fee: 30, branchName: 'الفرع الرئيسي'),
+    DeliveryZone(
+        id: 'z8', name: 'منطقة 8 - فيصل والهرم', fee: 25, branchName: 'فرع المهندسين'),
+    DeliveryZone(
+        id: 'z9', name: 'منطقة 9 - التجمع الخامس', fee: 40, branchName: 'فرع مدينة نصر'),
+    DeliveryZone(
+        id: 'z10', name: 'خدمة خاصة', fee: 0, isCustom: true, branchName: 'فرع تجريبي'),
   ];
 
   static const List<DeliveryDriver> defaultDeliveryDrivers = [
@@ -1674,15 +1748,25 @@ class RestaurantSettings {
   final PrinterSettings printer;
   final List<CustomSalaryItem> customSalaryItems;
   final List<String> itemVariations;
-  final List<String> branches;
+  final List<BranchConfig> branchConfigs;
   final List<DeliveryZone> deliveryZones;
   final List<DeliveryDriver> deliveryDrivers;
+  final int receiverPort;
+  final bool enableOrderReceiver;
   final String reportEmail;
   final String reportFrequency; // 'daily', 'weekly', 'monthly'
   final String cloudSyncUrl;
   final String fingerprintIp;
   final int fingerprintPort;
   final bool autoSyncFingerprint;
+
+  List<String> get branches => branchConfigs.map((b) => b.name).toList();
+
+  String get currentDeviceBranchName {
+    final current = branchConfigs.where((b) => b.isCurrentDevice).toList();
+    if (current.isNotEmpty) return current.first.name;
+    return 'فرع تجريبي';
+  }
 
   RestaurantSettings({
     this.restaurantName = 'كشري وحلواني الأصالة',
@@ -1699,9 +1783,11 @@ class RestaurantSettings {
     this.printer = const PrinterSettings(),
     this.customSalaryItems = const [],
     this.itemVariations = defaultItemVariations,
-    this.branches = defaultBranches,
+    this.branchConfigs = defaultBranchConfigs,
     this.deliveryZones = defaultDeliveryZones,
     this.deliveryDrivers = defaultDeliveryDrivers,
+    this.receiverPort = 8765,
+    this.enableOrderReceiver = true,
     this.reportEmail = '',
     this.reportFrequency = 'daily',
     this.cloudSyncUrl = '',
@@ -1726,9 +1812,11 @@ class RestaurantSettings {
     PrinterSettings? printer,
     List<CustomSalaryItem>? customSalaryItems,
     List<String>? itemVariations,
-    List<String>? branches,
+    List<BranchConfig>? branchConfigs,
     List<DeliveryZone>? deliveryZones,
     List<DeliveryDriver>? deliveryDrivers,
+    int? receiverPort,
+    bool? enableOrderReceiver,
     String? reportEmail,
     String? reportFrequency,
     String? cloudSyncUrl,
@@ -1755,9 +1843,11 @@ class RestaurantSettings {
       printer: printer ?? this.printer,
       customSalaryItems: customSalaryItems ?? this.customSalaryItems,
       itemVariations: itemVariations ?? this.itemVariations,
-      branches: branches ?? this.branches,
+      branchConfigs: branchConfigs ?? this.branchConfigs,
       deliveryZones: deliveryZones ?? this.deliveryZones,
       deliveryDrivers: deliveryDrivers ?? this.deliveryDrivers,
+      receiverPort: receiverPort ?? this.receiverPort,
+      enableOrderReceiver: enableOrderReceiver ?? this.enableOrderReceiver,
       reportEmail: reportEmail ?? this.reportEmail,
       reportFrequency: reportFrequency ?? this.reportFrequency,
       cloudSyncUrl: cloudSyncUrl ?? this.cloudSyncUrl,
@@ -1782,9 +1872,11 @@ class RestaurantSettings {
         'printer': printer.toJson(),
         'customSalaryItems': customSalaryItems.map((e) => e.toJson()).toList(),
         'itemVariations': itemVariations,
-        'branches': branches,
+        'branchConfigs': branchConfigs.map((e) => e.toJson()).toList(),
         'deliveryZones': deliveryZones.map((e) => e.toJson()).toList(),
         'deliveryDrivers': deliveryDrivers.map((e) => e.toJson()).toList(),
+        'receiverPort': receiverPort,
+        'enableOrderReceiver': enableOrderReceiver,
         'reportEmail': reportEmail,
         'reportFrequency': reportFrequency,
         'cloudSyncUrl': cloudSyncUrl,
@@ -1793,57 +1885,73 @@ class RestaurantSettings {
         'autoSyncFingerprint': autoSyncFingerprint,
       };
 
-  factory RestaurantSettings.fromJson(Map<String, dynamic> json) =>
-      RestaurantSettings(
-        restaurantName:
-            json['restaurantName'] as String? ?? 'كشري وحلواني الأصالة',
-        currencySymbol: json['currencySymbol'] as String? ?? 'ج.م',
-        vatPercent: (json['vatPercent'] as num?)?.toDouble() ?? 14.0,
-        pricesIncludeVat: json['pricesIncludeVat'] as bool? ?? true,
-        deliveryAppCommissionPercent:
-            (json['deliveryAppCommissionPercent'] as num?)?.toDouble() ?? 22.0,
-        defaultDeliveryFee:
-            (json['defaultDeliveryFee'] as num?)?.toDouble() ?? 20.0,
-        cardPaymentFeePercent:
-            (json['cardPaymentFeePercent'] as num?)?.toDouble() ?? 1.5,
-        targetFoodCostPercent:
-            (json['targetFoodCostPercent'] as num?)?.toDouble() ?? 32.0,
-        targetLaborCostPercent:
-            (json['targetLaborCostPercent'] as num?)?.toDouble() ?? 25.0,
-        isArabic: json['isArabic'] as bool? ?? true,
-        logoBase64: json['logoBase64'] as String?,
-        printer:
-            PrinterSettings.fromJson(json['printer'] as Map<String, dynamic>?),
-        customSalaryItems: (json['customSalaryItems'] as List<dynamic>?)
-                ?.map((e) =>
-                    CustomSalaryItem.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            [],
-        itemVariations: (json['itemVariations'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            defaultItemVariations,
-        branches: (json['branches'] as List<dynamic>?)
-                ?.map((e) => e.toString())
-                .toList() ??
-            defaultBranches,
-        deliveryZones: (json['deliveryZones'] as List<dynamic>?)
-                ?.map((e) =>
-                    DeliveryZone.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            defaultDeliveryZones,
-        deliveryDrivers: (json['deliveryDrivers'] as List<dynamic>?)
-                ?.map((e) =>
-                    DeliveryDriver.fromJson(e as Map<String, dynamic>))
-                .toList() ??
-            defaultDeliveryDrivers,
-        reportEmail: json['reportEmail'] as String? ?? '',
-        reportFrequency: json['reportFrequency'] as String? ?? 'daily',
-        cloudSyncUrl: json['cloudSyncUrl'] as String? ?? '',
-        fingerprintIp: json['fingerprintIp'] as String? ?? '192.168.1.201',
-        fingerprintPort: json['fingerprintPort'] as int? ?? 4370,
-        autoSyncFingerprint: json['autoSyncFingerprint'] as bool? ?? true,
-      );
+  factory RestaurantSettings.fromJson(Map<String, dynamic> json) {
+    List<BranchConfig> parsedBranches = defaultBranchConfigs;
+    if (json['branchConfigs'] != null) {
+      parsedBranches = (json['branchConfigs'] as List<dynamic>)
+          .map((e) => BranchConfig.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } else if (json['branches'] != null) {
+      parsedBranches = (json['branches'] as List<dynamic>)
+          .asMap()
+          .entries
+          .map((e) => BranchConfig(
+                id: 'b_mig_${e.key}',
+                name: e.value.toString(),
+                isCurrentDevice: e.value.toString() == 'فرع تجريبي',
+              ))
+          .toList();
+    }
+    return RestaurantSettings(
+      restaurantName:
+          json['restaurantName'] as String? ?? 'كشري وحلواني الأصالة',
+      currencySymbol: json['currencySymbol'] as String? ?? 'ج.م',
+      vatPercent: (json['vatPercent'] as num?)?.toDouble() ?? 14.0,
+      pricesIncludeVat: json['pricesIncludeVat'] as bool? ?? true,
+      deliveryAppCommissionPercent:
+          (json['deliveryAppCommissionPercent'] as num?)?.toDouble() ?? 22.0,
+      defaultDeliveryFee:
+          (json['defaultDeliveryFee'] as num?)?.toDouble() ?? 20.0,
+      cardPaymentFeePercent:
+          (json['cardPaymentFeePercent'] as num?)?.toDouble() ?? 1.5,
+      targetFoodCostPercent:
+          (json['targetFoodCostPercent'] as num?)?.toDouble() ?? 32.0,
+      targetLaborCostPercent:
+          (json['targetLaborCostPercent'] as num?)?.toDouble() ?? 25.0,
+      isArabic: json['isArabic'] as bool? ?? true,
+      logoBase64: json['logoBase64'] as String?,
+      printer:
+          PrinterSettings.fromJson(json['printer'] as Map<String, dynamic>?),
+      customSalaryItems: (json['customSalaryItems'] as List<dynamic>?)
+              ?.map((e) =>
+                  CustomSalaryItem.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          [],
+      itemVariations: (json['itemVariations'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          defaultItemVariations,
+      branchConfigs: parsedBranches,
+      deliveryZones: (json['deliveryZones'] as List<dynamic>?)
+              ?.map((e) =>
+                  DeliveryZone.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          defaultDeliveryZones,
+      deliveryDrivers: (json['deliveryDrivers'] as List<dynamic>?)
+              ?.map((e) =>
+                  DeliveryDriver.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          defaultDeliveryDrivers,
+      receiverPort: json['receiverPort'] as int? ?? 8765,
+      enableOrderReceiver: json['enableOrderReceiver'] as bool? ?? true,
+      reportEmail: json['reportEmail'] as String? ?? '',
+      reportFrequency: json['reportFrequency'] as String? ?? 'daily',
+      cloudSyncUrl: json['cloudSyncUrl'] as String? ?? '',
+      fingerprintIp: json['fingerprintIp'] as String? ?? '192.168.1.201',
+      fingerprintPort: json['fingerprintPort'] as int? ?? 4370,
+      autoSyncFingerprint: json['autoSyncFingerprint'] as bool? ?? true,
+    );
+  }
 
   static String encodeList(List<dynamic> list) =>
       jsonEncode(list.map((e) => e.toJson()).toList());

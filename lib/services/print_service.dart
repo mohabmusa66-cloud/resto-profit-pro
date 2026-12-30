@@ -243,8 +243,12 @@ class PrintService {
                 _pdfRow('الخصم:',
                     '- ${PnLEngine.formatMoney(order.discount, c)}', 8),
               if (order.deliveryFee > 0)
-                _pdfRow('خدمة التوصيل:',
-                    '+ ${PnLEngine.formatMoney(order.deliveryFee, c)}', 8),
+                _pdfRow(
+                    order.deliveryZoneName.isNotEmpty
+                        ? 'خدمة التوصيل (${order.deliveryZoneName}):'
+                        : 'خدمة التوصيل:',
+                    '+ ${PnLEngine.formatMoney(order.deliveryFee, c)}',
+                    8),
               pw.SizedBox(height: 3),
               pw.Container(
                 padding: const pw.EdgeInsets.all(5),

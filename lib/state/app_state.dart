@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
+import '../services/branch_sync_service.dart';
 import '../services/pnl_engine.dart';
 import '../services/storage_service.dart';
 
@@ -116,6 +117,48 @@ class AppState extends ChangeNotifier {
 
     isLoading = false;
     notifyListeners();
+    await _syncBranchReceiver();
+  }
+
+  Future<void> _syncBranchReceiver() async {
+    if (settings.enableOrderReceiver) {
+      await BranchSyncService.startServer(
+        port: settings.receiverPort,
+        branchName: settings.currentDeviceBranchName,
+        onOrderReceived: (order) {
+          receiveIncomingBranchOrder(order);
+        },
+      );
+    } else {
+      await BranchSyncService.stopServer();
+    }
+  }
+
+  Future<void> receiveIncomingBranchOrder(PosOrder order) async {
+    if (orders.any((o) => o.id == order.id)) return;
+    orders.insert(0, order);
+    await _storage.saveOrders(orders);
+    notifyListeners();
+  }
+
+  Future<BranchSendResult> sendOrderToBranchRemote(
+      PosOrder order, String branchName) async {
+    final matches =
+        settings.branchConfigs.where((b) => b.name == branchName).toList();
+    if (matches.isEmpty) {
+      return BranchSendResult(
+        success: false,
+        message: 'الفرع ($branchName) غير مسجل في الإعدادات',
+      );
+    }
+    final target = matches.first;
+    if (target.isCurrentDevice && target.publicIp.trim().isEmpty) {
+      return BranchSendResult(
+        success: true,
+        message: 'تم تسجيل الأوردر على هذا الجهاز (${target.name})',
+      );
+    }
+    return BranchSyncService.sendOrderToBranch(branch: target, order: order);
   }
 
   String? login(String username, String password) {
@@ -149,6 +192,7 @@ class AppState extends ChangeNotifier {
   Future<void> updateSettings(RestaurantSettings newSettings) async {
     settings = newSettings;
     await _storage.saveSettings(settings);
+    await _syncBranchReceiver();
     notifyListeners();
   }
 
