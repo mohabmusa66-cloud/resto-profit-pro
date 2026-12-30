@@ -153,6 +153,13 @@ class PrintService {
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
+                      if (order.branchName.isNotEmpty)
+                        pw.Text('الفرع: ${order.branchName}',
+                            style: pw.TextStyle(
+                                fontSize: 8, fontWeight: pw.FontWeight.bold)),
+                      if (order.deliveryZoneName.isNotEmpty)
+                        pw.Text('المنطقة: ${order.deliveryZoneName}',
+                            style: const pw.TextStyle(fontSize: 8)),
                       if (order.customerName.isNotEmpty)
                         pw.Text('العميل: ${order.customerName}',
                             style: const pw.TextStyle(fontSize: 8)),
@@ -163,8 +170,10 @@ class PrintService {
                         pw.Text('العنوان: ${order.customerAddress}',
                             style: const pw.TextStyle(fontSize: 8)),
                       if (order.driverName.isNotEmpty)
-                        pw.Text('الطيار: ${order.driverName}',
-                            style: const pw.TextStyle(fontSize: 8)),
+                        pw.Text(
+                            'المندوب: ${order.driverName}${order.driverPhone.isNotEmpty ? ' (${order.driverPhone})' : ''}',
+                            style: pw.TextStyle(
+                                fontSize: 8, fontWeight: pw.FontWeight.bold)),
                     ],
                   ),
                 ),
@@ -1074,6 +1083,128 @@ class PrintService {
           fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal,
         ),
       ),
+    );
+  }
+
+  static Future<void> printDriverSettlement({
+    required DeliveryDriver driver,
+    required List<PosOrder> driverOrders,
+    required RestaurantSettings settings,
+  }) async {
+    final (regular, bold) = await _loadFonts();
+    final c = settings.currencySymbol;
+    final now = DateTime.now();
+    final dateStr =
+        '${now.year}/${now.month.toString().padLeft(2, '0')}/${now.day.toString().padLeft(2, '0')} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final activeOrders = driverOrders.where((o) => !o.isCancelled).toList();
+    final totalCash = activeOrders
+        .where((o) => o.paymentMethod == PaymentMethod.cash)
+        .fold(0.0, (s, o) => s + o.grandTotal);
+    final totalCard = activeOrders
+        .where((o) => o.paymentMethod == PaymentMethod.card)
+        .fold(0.0, (s, o) => s + o.grandTotal);
+    final totalWallet = activeOrders
+        .where((o) => o.paymentMethod == PaymentMethod.wallet)
+        .fold(0.0, (s, o) => s + o.grandTotal);
+    final totalService = activeOrders.fold(0.0, (s, o) => s + o.deliveryFee);
+    final totalAll = activeOrders.fold(0.0, (s, o) => s + o.grandTotal);
+
+    final doc = pw.Document();
+    final pageFormat = settings.printer.printerType == 'network_58mm'
+        ? PdfPageFormat.roll57
+        : PdfPageFormat.roll80;
+
+    doc.addPage(
+      pw.Page(
+        pageFormat: pageFormat,
+        margin: const pw.EdgeInsets.all(8),
+        textDirection: pw.TextDirection.rtl,
+        theme: pw.ThemeData.withFont(base: regular, bold: bold),
+        build: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+          children: [
+            pw.Center(
+              child: pw.Text(
+                settings.restaurantName,
+                style:
+                    pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.Center(
+              child: pw.Text(
+                'تقفيل وردية مندوب توصيل',
+                style:
+                    pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold),
+              ),
+            ),
+            pw.SizedBox(height: 4),
+            _pdfRow('المندوب:', driver.name, 8.5, bold: true),
+            if (driver.phone.isNotEmpty)
+              _pdfRow('الهاتف:', driver.phone, 8),
+            _pdfRow('وقت التقفيل:', dateStr, 8),
+            pw.Divider(thickness: 0.8),
+            _pdfRow('إجمالي الأوردرات:', '${activeOrders.length} أوردر', 9,
+                bold: true),
+            _pdfRow('إجمالي الكاش:', PnLEngine.formatMoney(totalCash, c), 9,
+                bold: true),
+            _pdfRow('إجمالي الفيزا:', PnLEngine.formatMoney(totalCard, c), 9),
+            if (totalWallet > 0)
+              _pdfRow(
+                  'إجمالي المحفظة:', PnLEngine.formatMoney(totalWallet, c), 9),
+            _pdfRow(
+                'إجمالي خدمة التوصيل:', PnLEngine.formatMoney(totalService, c), 9,
+                bold: true),
+            pw.Divider(thickness: 0.8),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(5),
+              decoration: pw.BoxDecoration(
+                color: PdfColors.grey200,
+                borderRadius: pw.BorderRadius.circular(4),
+              ),
+              child: _pdfRow(
+                'إجمالي التوريد النقدي (كاش):',
+                PnLEngine.formatMoney(totalCash, c),
+                10,
+                bold: true,
+              ),
+            ),
+            _pdfRow(
+                'الإجمالي الكلي للأوردرات:', PnLEngine.formatMoney(totalAll, c), 8.5),
+            pw.Divider(thickness: 0.8),
+            ...activeOrders.map(
+              (o) => pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
+                child: pw.Row(
+                  mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                  children: [
+                    pw.Expanded(
+                      child: pw.Text(
+                        '#${o.orderNumber} (${o.paymentMethod == PaymentMethod.cash ? 'كاش' : (o.paymentMethod == PaymentMethod.card ? 'فيزا' : 'محفظة')}) - خدمة ${o.deliveryFee.toStringAsFixed(0)}',
+                        style: const pw.TextStyle(fontSize: 7.5),
+                      ),
+                    ),
+                    pw.Text(
+                      PnLEngine.formatMoney(o.grandTotal, c),
+                      style: pw.TextStyle(
+                          fontSize: 7.5, fontWeight: pw.FontWeight.bold),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            pw.SizedBox(height: 6),
+            pw.Center(
+              child: pw.Text('RestoZone Dispatcher',
+                  style: const pw.TextStyle(fontSize: 7)),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    await Printing.layoutPdf(
+      name: 'Driver_Settlement_${driver.name}',
+      onLayout: (format) async => doc.save(),
     );
   }
 

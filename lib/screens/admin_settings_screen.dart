@@ -858,6 +858,164 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         ),
         const SizedBox(height: 16),
 
+        // Branches Management (إدارة الفروع)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isAr ? 'إدارة الفروع' : 'Branches',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => _showBranchDialog(context),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(isAr ? 'إضافة فرع' : 'Add Branch'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: s.branches.asMap().entries.map((e) {
+                return InputChip(
+                  label: Text(e.value, style: const TextStyle(fontSize: 12)),
+                  onPressed: () => _showBranchDialog(context,
+                      editIndex: e.key, initial: e.value),
+                  onDeleted: () {
+                    final updated = List<String>.from(s.branches)
+                      ..removeAt(e.key);
+                    widget.state.updateSettings(s.copyWith(branches: updated));
+                  },
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Delivery Zones Management (إدارة مناطق التوصيل وخدماتها)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isAr ? 'مناطق التوصيل والخدمات' : 'Delivery Zones & Fees',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => _showDeliveryZoneDialog(context),
+              icon: const Icon(Icons.add, size: 18),
+              label: Text(isAr ? 'إضافة منطقة' : 'Add Zone'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ...s.deliveryZones.asMap().entries.map((e) {
+          final z = e.value;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 6),
+            child: ListTile(
+              dense: true,
+              leading: Icon(
+                z.isCustom ? Icons.edit_location_alt : Icons.location_on,
+                color: z.isCustom ? Colors.amber.shade800 : AppTheme.primary,
+              ),
+              title: Text(z.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(z.isCustom
+                  ? (isAr ? 'خدمة خاصة (إدخال يدوي)' : 'Custom manual fee')
+                  : '${isAr ? 'خدمة التوصيل:' : 'Fee:'} ${z.fee.toStringAsFixed(0)} ${s.currencySymbol}'),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    onPressed: () => _showDeliveryZoneDialog(context,
+                        editIndex: e.key, existing: z),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline,
+                        size: 18, color: AppTheme.lossRed),
+                    onPressed: () {
+                      final updated = List<DeliveryZone>.from(s.deliveryZones)
+                        ..removeAt(e.key);
+                      widget.state
+                          .updateSettings(s.copyWith(deliveryZones: updated));
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 16),
+
+        // Delivery Drivers Management (إدارة مناديب التوصيل)
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              isAr ? 'مناديب التوصيل (الدسبتشر)' : 'Delivery Drivers',
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => _showDriverDialog(context),
+              icon: const Icon(Icons.person_add, size: 18),
+              label: Text(isAr ? 'إضافة مندوب' : 'Add Driver'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        ...s.deliveryDrivers.asMap().entries.map((e) {
+          final d = e.value;
+          return Card(
+            margin: const EdgeInsets.only(bottom: 6),
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.delivery_dining,
+                  color: AppTheme.primary),
+              title: Text(d.name,
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              subtitle: Text(d.phone),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Switch(
+                    value: d.isActive,
+                    onChanged: (v) {
+                      final updated =
+                          List<DeliveryDriver>.from(s.deliveryDrivers);
+                      updated[e.key] = d.copyWith(isActive: v);
+                      widget.state
+                          .updateSettings(s.copyWith(deliveryDrivers: updated));
+                    },
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    onPressed: () => _showDriverDialog(context,
+                        editIndex: e.key, existing: d),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline,
+                        size: 18, color: AppTheme.lossRed),
+                    onPressed: () {
+                      final updated =
+                          List<DeliveryDriver>.from(s.deliveryDrivers)
+                            ..removeAt(e.key);
+                      widget.state
+                          .updateSettings(s.copyWith(deliveryDrivers: updated));
+                    },
+                  ),
+                ],
+              ),
+            ),
+          );
+        }),
+        const SizedBox(height: 16),
+
         // Data Reset Tools
         Row(
           children: [
@@ -996,6 +1154,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     UserRole.captain,
                     UserRole.callCenter,
                     UserRole.delivery,
+                    UserRole.dispatcher,
                     UserRole.hr,
                     UserRole.subAdmin,
                     UserRole.admin,
@@ -1082,6 +1241,13 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     perms.canAccessExternalApps,
                     (v) => setS(() =>
                         perms = perms.copyWith(canAccessExternalApps: v))),
+                _permToggle(
+                    isAr
+                        ? 'شاشة الدسبتشر (توزيع وتقفيل المناديب)'
+                        : 'Dispatcher Screen',
+                    perms.canAccessDispatcher,
+                    (v) => setS(
+                        () => perms = perms.copyWith(canAccessDispatcher: v))),
                 const Divider(),
                 Text(
                   isAr
@@ -1375,6 +1541,186 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 updated.add(text);
               }
               widget.state.updateSettings(s.copyWith(itemVariations: updated));
+              Navigator.pop(ctx);
+            },
+            child: Text(isAr ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showBranchDialog(BuildContext context,
+      {int? editIndex, String initial = ''}) async {
+    final isAr = widget.state.isAr;
+    final ctrl = TextEditingController(text: initial);
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(editIndex == null
+            ? (isAr ? 'إضافة فرع جديد' : 'Add Branch')
+            : (isAr ? 'تعديل اسم الفرع' : 'Edit Branch')),
+        content: TextField(
+          controller: ctrl,
+          autofocus: true,
+          decoration:
+              InputDecoration(labelText: isAr ? 'اسم الفرع' : 'Branch Name'),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(isAr ? 'إلغاء' : 'Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              final txt = ctrl.text.trim();
+              if (txt.isEmpty) return;
+              final s = widget.state.settings;
+              final updated = List<String>.from(s.branches);
+              if (editIndex != null &&
+                  editIndex >= 0 &&
+                  editIndex < updated.length) {
+                updated[editIndex] = txt;
+              } else {
+                updated.add(txt);
+              }
+              widget.state.updateSettings(s.copyWith(branches: updated));
+              Navigator.pop(ctx);
+            },
+            child: Text(isAr ? 'حفظ' : 'Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showDeliveryZoneDialog(BuildContext context,
+      {int? editIndex, DeliveryZone? existing}) async {
+    final isAr = widget.state.isAr;
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final feeCtrl = TextEditingController(
+        text: existing != null ? existing.fee.toStringAsFixed(0) : '20');
+    bool isCustom = existing?.isCustom ?? false;
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) => AlertDialog(
+          title: Text(existing == null
+              ? (isAr ? 'إضافة منطقة توصيل' : 'Add Delivery Zone')
+              : (isAr ? 'تعديل منطقة التوصيل' : 'Edit Delivery Zone')),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameCtrl,
+                decoration: InputDecoration(
+                    labelText: isAr ? 'اسم المنطقة' : 'Zone Name'),
+              ),
+              const SizedBox(height: 8),
+              if (!isCustom)
+                TextField(
+                  controller: feeCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                      labelText: isAr ? 'قيمة خدمة التوصيل' : 'Delivery Fee'),
+                ),
+              CheckboxListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                title: Text(isAr
+                    ? 'خدمة خاصة (يتم كتابة السعر يدوياً)'
+                    : 'Custom manual fee'),
+                value: isCustom,
+                onChanged: (v) => setS(() => isCustom = v ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(isAr ? 'إلغاء' : 'Cancel')),
+            ElevatedButton(
+              onPressed: () {
+                final name = nameCtrl.text.trim();
+                if (name.isEmpty) return;
+                final fee = isCustom ? 0.0 : (double.tryParse(feeCtrl.text) ?? 0);
+                final s = widget.state.settings;
+                final updated = List<DeliveryZone>.from(s.deliveryZones);
+                final obj = DeliveryZone(
+                  id: existing?.id ?? 'z_${DateTime.now().millisecondsSinceEpoch}',
+                  name: name,
+                  fee: fee,
+                  isCustom: isCustom,
+                );
+                if (editIndex != null &&
+                    editIndex >= 0 &&
+                    editIndex < updated.length) {
+                  updated[editIndex] = obj;
+                } else {
+                  updated.add(obj);
+                }
+                widget.state.updateSettings(s.copyWith(deliveryZones: updated));
+                Navigator.pop(ctx);
+              },
+              child: Text(isAr ? 'حفظ' : 'Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showDriverDialog(BuildContext context,
+      {int? editIndex, DeliveryDriver? existing}) async {
+    final isAr = widget.state.isAr;
+    final nameCtrl = TextEditingController(text: existing?.name ?? '');
+    final phoneCtrl = TextEditingController(text: existing?.phone ?? '');
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(existing == null
+            ? (isAr ? 'إضافة مندوب توصيل' : 'Add Delivery Driver')
+            : (isAr ? 'تعديل بيانات المندوب' : 'Edit Driver')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: InputDecoration(
+                  labelText: isAr ? 'اسم المندوب' : 'Driver Name'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(
+                  labelText: isAr ? 'رقم تليفون المندوب' : 'Driver Phone'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(isAr ? 'إلغاء' : 'Cancel')),
+          ElevatedButton(
+            onPressed: () {
+              final name = nameCtrl.text.trim();
+              if (name.isEmpty) return;
+              final s = widget.state.settings;
+              final updated = List<DeliveryDriver>.from(s.deliveryDrivers);
+              final obj = DeliveryDriver(
+                id: existing?.id ?? 'd_${DateTime.now().millisecondsSinceEpoch}',
+                name: name,
+                phone: phoneCtrl.text.trim(),
+                isActive: existing?.isActive ?? true,
+              );
+              if (editIndex != null &&
+                  editIndex >= 0 &&
+                  editIndex < updated.length) {
+                updated[editIndex] = obj;
+              } else {
+                updated.add(obj);
+              }
+              widget.state.updateSettings(s.copyWith(deliveryDrivers: updated));
               Navigator.pop(ctx);
             },
             child: Text(isAr ? 'حفظ' : 'Save'),

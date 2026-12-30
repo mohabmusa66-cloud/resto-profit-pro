@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import 'admin_settings_screen.dart';
 import 'analytics_screen.dart';
 import 'dashboard_screen.dart';
+import 'dispatcher_screen.dart';
 import 'hr_screen.dart';
 import 'menu_recipes_screen.dart';
 import 'operations_screen.dart';
@@ -96,6 +97,14 @@ class _HomeShellState extends State<HomeShell> {
           label: isAr ? 'الكاشير' : 'POS',
         ));
       }
+      if (perms.canAccessDispatcher || user.role == UserRole.dispatcher) {
+        pages.add(DispatcherScreen(state: widget.state));
+        navItems.add(NavigationDestination(
+          icon: const Icon(Icons.local_shipping_outlined),
+          selectedIcon: const Icon(Icons.local_shipping),
+          label: isAr ? 'الدسبتشر' : 'Dispatcher',
+        ));
+      }
       if (perms.canViewOrders || perms.canEditExpenses) {
         pages.add(OperationsScreen(
           state: widget.state,
@@ -153,13 +162,7 @@ class _HomeShellState extends State<HomeShell> {
 
     if (_index >= pages.length) _index = 0;
 
-    final roleBadge = user.role == UserRole.admin
-        ? (isAr ? 'مدير النظام' : 'Super Admin')
-        : (user.role == UserRole.subAdmin
-            ? (isAr ? 'أدمن فرعي' : 'Sub-Admin')
-            : (user.role == UserRole.hr
-                ? (isAr ? 'مسؤول HR' : 'HR')
-                : (isAr ? 'كاشير / كول سنتر' : 'Cashier')));
+    final roleBadge = roleLabel(user.role, isAr);
 
     return Scaffold(
       appBar: AppBar(

@@ -19,6 +19,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
   final Map<String, int> _cart = {};
   final Map<String, List<String>> _cartVariations = {};
   String? _selectedCartItemId;
+  String? _selectedBranch;
+  DeliveryZone? _selectedZone;
   SalesChannel _channel = SalesChannel.dineIn;
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   String _selectedCategory = 'الكل';
@@ -183,6 +185,116 @@ class _UserPosScreenState extends State<UserPosScreen> {
     if (_cart.isEmpty) return;
     final isAr = widget.state.isAr;
     final c = widget.state.settings.currencySymbol;
+    final branches = widget.state.settings.branches;
+    String chosenBranch = _selectedBranch ??
+        (branches.isNotEmpty ? branches.first : 'الفرع الرئيسي');
+
+    if (_channel == SalesChannel.callCenter ||
+        _channel == SalesChannel.delivery ||
+        _channel == SalesChannel.deliveryApp) {
+      await showDialog(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setS) => AlertDialog(
+            title: Text(isAr
+                ? 'إرسال الأوردر للتجهيز (تحديد الفرع)'
+                : 'Send Order to Branch'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (branches.isNotEmpty)
+                    DropdownButtonFormField<String>(
+                      initialValue: branches.contains(chosenBranch)
+                          ? chosenBranch
+                          : branches.first,
+                      decoration: InputDecoration(
+                          labelText: isAr ? 'إرسال إلى فرع' : 'Target Branch'),
+                      items: branches
+                          .map(
+                              (b) => DropdownMenuItem(value: b, child: Text(b)))
+                          .toList(),
+                      onChanged: (v) {
+                        if (v != null) setS(() => chosenBranch = v);
+                      },
+                    ),
+                  const SizedBox(height: 8),
+                  if (_selectedZone != null)
+                    Text(
+                      '${isAr ? 'منطقة التوصيل:' : 'Zone:'} ${_selectedZone!.name} (${_delivFeeCtrl.text} $c)',
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                          color: AppTheme.primary),
+                    ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _notesCtrl,
+                    decoration: InputDecoration(
+                        labelText: isAr ? 'ملاحظات المطبخ' : 'Kitchen Notes'),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(isAr ? 'إلغاء' : 'Cancel'),
+              ),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.send),
+                label: Text(isAr ? 'إرسال للفرع والدسبتشر' : 'Send to Branch'),
+                onPressed: () async {
+                  final lines = _buildCartLineItems();
+                  final fee = double.tryParse(_delivFeeCtrl.text) ?? 0.0;
+                  final disc = widget.state.perms.canApplyDiscount
+                      ? (double.tryParse(_discCtrl.text) ?? 0)
+                      : 0.0;
+                  final grand = (_cartSubtotal - disc + fee)
+                      .clamp(0.0, double.infinity);
+                  final order = await widget.state.completePosOrder(
+                    items: lines,
+                    channel: _channel,
+                    paymentMethod: _paymentMethod,
+                    discount: disc,
+                    deliveryFee: fee,
+                    paidAmount: grand,
+                    customerName: _custNameCtrl.text.trim(),
+                    customerPhone: _custPhoneCtrl.text.trim(),
+                    customerAddress: _custAddrCtrl.text.trim(),
+                    branchName: chosenBranch,
+                    deliveryZoneName: _selectedZone?.name ?? '',
+                    kitchenNotes: _notesCtrl.text.trim(),
+                    status: 'قيد التحضير',
+                  );
+                  setState(() {
+                    _selectedBranch = chosenBranch;
+                    _cart.clear();
+                    _cartVariations.clear();
+                    _selectedCartItemId = null;
+                    _notesCtrl.clear();
+                  });
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(isAr
+                            ? 'تم إرسال أوردر #${order.orderNumber} إلى $chosenBranch والدسبتشر'
+                            : 'Order #${order.orderNumber} sent to $chosenBranch'),
+                        backgroundColor: AppTheme.profitGreen,
+                      ),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+      return;
+    }
+
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1070,6 +1182,9 @@ class _UserPosScreenState extends State<UserPosScreen> {
                         customerPhone: _custPhoneCtrl.text.trim(),
                         customerAddress: _custAddrCtrl.text.trim(),
                         driverName: _driverCtrl.text.trim(),
+                        branchName: _selectedBranch ??
+                            (widget.state.settings.branches.firstOrNull ?? ''),
+                        deliveryZoneName: _selectedZone?.name ?? '',
                         kitchenNotes: _notesCtrl.text.trim(),
                         status: (_channel == SalesChannel.delivery ||
                                 _channel == SalesChannel.callCenter)
@@ -1817,67 +1932,191 @@ class _UserPosScreenState extends State<UserPosScreen> {
             _channel == SalesChannel.delivery)
           Container(
             color: const Color(0xFFE3F2FD),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.headset_mic,
-                    size: 18, color: Color(0xFF1565C0)),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: TextField(
-                    controller: _custPhoneCtrl,
-                    keyboardType: TextInputType.phone,
-                    onChanged: (v) {
-                      final match = widget.state.orders
-                          .where((o) =>
-                              o.customerPhone.trim().isNotEmpty &&
-                              o.customerPhone.trim() == v.trim())
-                          .firstOrNull;
-                      if (match != null) {
-                        setState(() {
-                          _custNameCtrl.text = match.customerName;
-                          _custAddrCtrl.text = match.customerAddress;
-                        });
-                      }
-                    },
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: true,
-                      fillColor: Colors.white,
-                      hintText: isAr
-                          ? 'هاتف العميل (استدعاء تلقائي)'
-                          : 'Customer Phone',
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
+                Row(
+                  children: [
+                    const Icon(Icons.headset_mic,
+                        size: 16, color: Color(0xFF1565C0)),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 32,
+                        child: TextField(
+                          controller: _custPhoneCtrl,
+                          style: const TextStyle(fontSize: 11),
+                          keyboardType: TextInputType.phone,
+                          onChanged: (v) {
+                            final match = widget.state.orders
+                                .where((o) =>
+                                    o.customerPhone.trim().isNotEmpty &&
+                                    o.customerPhone.trim() == v.trim())
+                                .firstOrNull;
+                            if (match != null) {
+                              setState(() {
+                                _custNameCtrl.text = match.customerName;
+                                _custAddrCtrl.text = match.customerAddress;
+                              });
+                            }
+                          },
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            hintText: isAr ? 'هاتف العميل' : 'Phone',
+                            hintStyle: const TextStyle(fontSize: 10),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 4),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 32,
+                        child: TextField(
+                          controller: _custNameCtrl,
+                          style: const TextStyle(fontSize: 11),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            hintText: isAr ? 'الاسم' : 'Name',
+                            hintStyle: const TextStyle(fontSize: 10),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 4),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      flex: 2,
+                      child: SizedBox(
+                        height: 32,
+                        child: TextField(
+                          controller: _custAddrCtrl,
+                          style: const TextStyle(fontSize: 11),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            hintText: isAr ? 'العنوان' : 'Address',
+                            hintStyle: const TextStyle(fontSize: 10),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 4),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if (widget.state.settings.branches.isNotEmpty) ...[
+                      const SizedBox(width: 4),
+                      Expanded(
+                        flex: 2,
+                        child: SizedBox(
+                          height: 32,
+                          child: DropdownButtonFormField<String>(
+                            initialValue: widget.state.settings.branches
+                                    .contains(_selectedBranch)
+                                ? _selectedBranch
+                                : widget.state.settings.branches.first,
+                            isDense: true,
+                            style: const TextStyle(
+                                fontSize: 10, color: Colors.black87),
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              filled: true,
+                              fillColor: Colors.white,
+                              contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 4),
+                            ),
+                            items: widget.state.settings.branches
+                                .map((b) => DropdownMenuItem(
+                                    value: b,
+                                    child: Text(b,
+                                        overflow: TextOverflow.ellipsis)))
+                                .toList(),
+                            onChanged: (v) =>
+                                setState(() => _selectedBranch = v),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: TextField(
-                    controller: _custNameCtrl,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: true,
-                      fillColor: Colors.white,
-                      hintText: isAr ? 'اسم العميل' : 'Customer Name',
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: TextField(
-                    controller: _custAddrCtrl,
-                    decoration: InputDecoration(
-                      isDense: true,
-                      filled: true,
-                      fillColor: Colors.white,
-                      hintText: isAr ? 'العنوان' : 'Address',
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 6),
-                    ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 34,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children:
+                              widget.state.settings.deliveryZones.map((z) {
+                            final isSel = _selectedZone?.id == z.id;
+                            return Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 4),
+                              child: ChoiceChip(
+                                visualDensity: VisualDensity.compact,
+                                label: Text(
+                                  z.isCustom
+                                      ? z.name
+                                      : '${z.name} (${z.fee.toStringAsFixed(0)}$c)',
+                                  style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: isSel
+                                          ? FontWeight.bold
+                                          : FontWeight.normal),
+                                ),
+                                selected: isSel,
+                                selectedColor: z.isCustom
+                                    ? Colors.amber.shade200
+                                    : Colors.teal.shade100,
+                                onSelected: (_) {
+                                  setState(() {
+                                    _selectedZone = z;
+                                    if (!z.isCustom) {
+                                      _delivFeeCtrl.text =
+                                          z.fee.toStringAsFixed(0);
+                                    }
+                                  });
+                                },
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                      if (_selectedZone?.isCustom == true) ...[
+                        const SizedBox(width: 6),
+                        SizedBox(
+                          width: 95,
+                          height: 30,
+                          child: TextField(
+                            controller: _delivFeeCtrl,
+                            autofocus: true,
+                            style: const TextStyle(
+                                fontSize: 11, fontWeight: FontWeight.bold),
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: true,
+                              fillColor: Colors.amber.shade50,
+                              hintText: isAr ? 'الخدمة يدوي' : 'Custom Fee',
+                              hintStyle: const TextStyle(fontSize: 10),
+                              contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 4),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
@@ -2549,6 +2788,9 @@ class _UserPosScreenState extends State<UserPosScreen> {
       customerPhone: _custPhoneCtrl.text.trim(),
       customerAddress: _custAddrCtrl.text.trim(),
       driverName: _driverCtrl.text.trim(),
+      branchName: _selectedBranch ??
+          (widget.state.settings.branches.firstOrNull ?? ''),
+      deliveryZoneName: _selectedZone?.name ?? '',
       kitchenNotes: _notesCtrl.text.trim(),
       status: 'محاسب عليها',
     );

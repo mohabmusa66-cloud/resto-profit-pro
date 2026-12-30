@@ -238,6 +238,9 @@ class AppState extends ChangeNotifier {
     String customerPhone = '',
     String customerAddress = '',
     String driverName = '',
+    String driverPhone = '',
+    String branchName = '',
+    String deliveryZoneName = '',
     String kitchenNotes = '',
     String status = 'مكتمل',
   }) async {
@@ -267,6 +270,9 @@ class AppState extends ChangeNotifier {
       customerPhone: customerPhone,
       customerAddress: customerAddress,
       driverName: driverName,
+      driverPhone: driverPhone,
+      branchName: branchName,
+      deliveryZoneName: deliveryZoneName,
       kitchenNotes: kitchenNotes,
       status: status,
       cashierUsername: currentUser?.username ?? 'user',
@@ -489,6 +495,52 @@ class AppState extends ChangeNotifier {
         customerPhone: old.customerPhone,
         customerAddress: old.customerAddress,
         driverName: old.driverName,
+        driverPhone: old.driverPhone,
+        branchName: old.branchName,
+        deliveryZoneName: old.deliveryZoneName,
+        kitchenNotes: old.kitchenNotes,
+        status: newStatus,
+        isCancelled: old.isCancelled,
+        cancelReason: old.cancelReason,
+        cancelledBy: old.cancelledBy,
+        cancelledAt: old.cancelledAt,
+        cashierUsername: old.cashierUsername,
+      );
+      await _storage.saveOrders(orders);
+      notifyListeners();
+    }
+  }
+
+  Future<void> assignDriverToOrder({
+    required String orderId,
+    required String driverName,
+    String driverPhone = '',
+    String newStatus = 'في الطريق',
+  }) async {
+    final idx = orders.indexWhere((o) => o.id == orderId);
+    if (idx != -1) {
+      final old = orders[idx];
+      orders[idx] = PosOrder(
+        id: old.id,
+        orderNumber: old.orderNumber,
+        date: old.date,
+        items: old.items,
+        channel: old.channel,
+        paymentMethod: old.paymentMethod,
+        subtotal: old.subtotal,
+        discount: old.discount,
+        deliveryFee: old.deliveryFee,
+        grandTotal: old.grandTotal,
+        paidAmount: old.paidAmount,
+        changeAmount: old.changeAmount,
+        tableNumber: old.tableNumber,
+        customerName: old.customerName,
+        customerPhone: old.customerPhone,
+        customerAddress: old.customerAddress,
+        driverName: driverName,
+        driverPhone: driverPhone,
+        branchName: old.branchName,
+        deliveryZoneName: old.deliveryZoneName,
         kitchenNotes: old.kitchenNotes,
         status: newStatus,
         isCancelled: old.isCancelled,

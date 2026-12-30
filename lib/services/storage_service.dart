@@ -79,6 +79,14 @@ class StorageService {
         permissions: UserPermissions.deliveryDefaults(),
       ),
       AppUser(
+        id: 'u_dispatcher',
+        username: 'dispatcher',
+        password: '123',
+        fullName: 'دسبتشر التوصيل',
+        role: UserRole.dispatcher,
+        permissions: UserPermissions.dispatcherDefaults(),
+      ),
+      AppUser(
         id: 'u_hr',
         username: 'hr',
         password: '123',

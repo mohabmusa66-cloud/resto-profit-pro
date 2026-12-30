@@ -6,6 +6,7 @@ enum UserRole {
   cashier,
   callCenter,
   delivery,
+  dispatcher,
   captain,
   user,
   hr,
@@ -23,6 +24,8 @@ String roleLabel(UserRole role, bool isAr) {
       return isAr ? 'كول سنتر' : 'Call Center';
     case UserRole.delivery:
       return isAr ? 'دليفري' : 'Delivery';
+    case UserRole.dispatcher:
+      return isAr ? 'دسبتشر (منسق توصيل)' : 'Dispatcher';
     case UserRole.captain:
       return isAr ? 'كابتن صالة' : 'Hall Captain';
     case UserRole.user:
@@ -68,6 +71,7 @@ class UserPermissions {
   final bool canAccessDelivery;
   final bool canAccessCallCenter;
   final bool canAccessExternalApps;
+  final bool canAccessDispatcher;
   final bool canSendToKitchen;
   final bool canCollectCash;
   final bool canTransferTable;
@@ -100,6 +104,7 @@ class UserPermissions {
     this.canAccessDelivery = false,
     this.canAccessCallCenter = false,
     this.canAccessExternalApps = false,
+    this.canAccessDispatcher = false,
     this.canSendToKitchen = false,
     this.canCollectCash = false,
     this.canTransferTable = false,
@@ -205,12 +210,22 @@ class UserPermissions {
         return UserPermissions.callCenterDefaults();
       case UserRole.delivery:
         return UserPermissions.deliveryDefaults();
+      case UserRole.dispatcher:
+        return UserPermissions.dispatcherDefaults();
       case UserRole.captain:
         return UserPermissions.captainDefaults();
       case UserRole.hr:
         return UserPermissions.hrDefaults();
     }
   }
+
+  factory UserPermissions.dispatcherDefaults() => const UserPermissions(
+        canAccessPOS: false,
+        canAccessDispatcher: true,
+        canPrintReceipt: true,
+        canCloseShift: true,
+        canViewOrders: true,
+      );
 
   factory UserPermissions.adminDefaults() => const UserPermissions(
         canAccessPOS: true,
@@ -219,6 +234,7 @@ class UserPermissions {
         canAccessDelivery: true,
         canAccessCallCenter: true,
         canAccessExternalApps: true,
+        canAccessDispatcher: true,
         canSendToKitchen: true,
         canCollectCash: true,
         canTransferTable: true,
@@ -450,6 +466,7 @@ class UserPermissions {
     bool? canAccessDelivery,
     bool? canAccessCallCenter,
     bool? canAccessExternalApps,
+    bool? canAccessDispatcher,
     bool? canSendToKitchen,
     bool? canCollectCash,
     bool? canTransferTable,
@@ -483,6 +500,7 @@ class UserPermissions {
       canAccessCallCenter: canAccessCallCenter ?? this.canAccessCallCenter,
       canAccessExternalApps:
           canAccessExternalApps ?? this.canAccessExternalApps,
+      canAccessDispatcher: canAccessDispatcher ?? this.canAccessDispatcher,
       canSendToKitchen: canSendToKitchen ?? this.canSendToKitchen,
       canCollectCash: canCollectCash ?? this.canCollectCash,
       canTransferTable: canTransferTable ?? this.canTransferTable,
@@ -518,6 +536,7 @@ class UserPermissions {
         'canAccessDelivery': canAccessDelivery,
         'canAccessCallCenter': canAccessCallCenter,
         'canAccessExternalApps': canAccessExternalApps,
+        'canAccessDispatcher': canAccessDispatcher,
         'canSendToKitchen': canSendToKitchen,
         'canCollectCash': canCollectCash,
         'canTransferTable': canTransferTable,
@@ -559,6 +578,8 @@ class UserPermissions {
           json['canAccessCallCenter'] as bool? ?? defaults.canAccessCallCenter,
       canAccessExternalApps: json['canAccessExternalApps'] as bool? ??
           defaults.canAccessExternalApps,
+      canAccessDispatcher:
+          json['canAccessDispatcher'] as bool? ?? defaults.canAccessDispatcher,
       canSendToKitchen:
           json['canSendToKitchen'] as bool? ?? defaults.canSendToKitchen,
       canCollectCash:
@@ -913,6 +934,9 @@ class PosOrder {
   final String customerPhone;
   final String customerAddress;
   final String driverName;
+  final String driverPhone;
+  final String branchName;
+  final String deliveryZoneName;
   final String kitchenNotes;
   final String status; // جديد، قيد التحضير، في الطريق، مكتمل، ملغي
   final bool isCancelled;
@@ -939,6 +963,9 @@ class PosOrder {
     this.customerPhone = '',
     this.customerAddress = '',
     this.driverName = '',
+    this.driverPhone = '',
+    this.branchName = '',
+    this.deliveryZoneName = '',
     this.kitchenNotes = '',
     this.status = 'مكتمل',
     this.isCancelled = false,
@@ -966,6 +993,9 @@ class PosOrder {
         'customerPhone': customerPhone,
         'customerAddress': customerAddress,
         'driverName': driverName,
+        'driverPhone': driverPhone,
+        'branchName': branchName,
+        'deliveryZoneName': deliveryZoneName,
         'kitchenNotes': kitchenNotes,
         'status': status,
         'isCancelled': isCancelled,
@@ -1002,6 +1032,9 @@ class PosOrder {
         customerPhone: json['customerPhone'] as String? ?? '',
         customerAddress: json['customerAddress'] as String? ?? '',
         driverName: json['driverName'] as String? ?? '',
+        driverPhone: json['driverPhone'] as String? ?? '',
+        branchName: json['branchName'] as String? ?? '',
+        deliveryZoneName: json['deliveryZoneName'] as String? ?? '',
         kitchenNotes: json['kitchenNotes'] as String? ?? '',
         status: json['status'] as String? ?? 'مكتمل',
         isCancelled: json['isCancelled'] as bool? ?? false,
@@ -1516,6 +1549,78 @@ class CustomSalaryItem {
       );
 }
 
+class DeliveryDriver {
+  final String id;
+  final String name;
+  final String phone;
+  final bool isActive;
+
+  const DeliveryDriver({
+    required this.id,
+    required this.name,
+    required this.phone,
+    this.isActive = true,
+  });
+
+  DeliveryDriver copyWith({String? name, String? phone, bool? isActive}) =>
+      DeliveryDriver(
+        id: id,
+        name: name ?? this.name,
+        phone: phone ?? this.phone,
+        isActive: isActive ?? this.isActive,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'phone': phone,
+        'isActive': isActive,
+      };
+
+  factory DeliveryDriver.fromJson(Map<String, dynamic> json) => DeliveryDriver(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        phone: json['phone'] as String? ?? '',
+        isActive: json['isActive'] as bool? ?? true,
+      );
+}
+
+class DeliveryZone {
+  final String id;
+  final String name;
+  final double fee;
+  final bool isCustom;
+
+  const DeliveryZone({
+    required this.id,
+    required this.name,
+    required this.fee,
+    this.isCustom = false,
+  });
+
+  DeliveryZone copyWith({String? name, double? fee, bool? isCustom}) =>
+      DeliveryZone(
+        id: id,
+        name: name ?? this.name,
+        fee: fee ?? this.fee,
+        isCustom: isCustom ?? this.isCustom,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'fee': fee,
+        'isCustom': isCustom,
+      };
+
+  factory DeliveryZone.fromJson(Map<String, dynamic> json) => DeliveryZone(
+        id: json['id'] as String,
+        name: json['name'] as String,
+        fee: (json['fee'] as num?)?.toDouble() ?? 0,
+        isCustom: json['isCustom'] as bool? ?? false,
+      );
+}
+
 class RestaurantSettings {
   static const List<String> defaultItemVariations = [
     'مكرونة فقط',
@@ -1528,6 +1633,31 @@ class RestaurantSettings {
     'بدون حمص',
     'بدون تقلية',
     'بدون تقلية وحمص',
+  ];
+
+  static const List<String> defaultBranches = [
+    'الفرع الرئيسي',
+    'فرع مدينة نصر',
+    'فرع المهندسين',
+  ];
+
+  static const List<DeliveryZone> defaultDeliveryZones = [
+    DeliveryZone(id: 'z1', name: 'منطقة 1 - وسط البلد', fee: 15),
+    DeliveryZone(id: 'z2', name: 'منطقة 2 - مدينة نصر', fee: 25),
+    DeliveryZone(id: 'z3', name: 'منطقة 3 - مصر الجديدة', fee: 25),
+    DeliveryZone(id: 'z4', name: 'منطقة 4 - المهندسين', fee: 20),
+    DeliveryZone(id: 'z5', name: 'منطقة 5 - الدقي', fee: 20),
+    DeliveryZone(id: 'z6', name: 'منطقة 6 - الزمالك', fee: 25),
+    DeliveryZone(id: 'z7', name: 'منطقة 7 - المعادي', fee: 30),
+    DeliveryZone(id: 'z8', name: 'منطقة 8 - فيصل والهرم', fee: 25),
+    DeliveryZone(id: 'z9', name: 'منطقة 9 - التجمع الخامس', fee: 40),
+    DeliveryZone(id: 'z10', name: 'خدمة خاصة', fee: 0, isCustom: true),
+  ];
+
+  static const List<DeliveryDriver> defaultDeliveryDrivers = [
+    DeliveryDriver(id: 'd1', name: 'محمد علي', phone: '01012345678'),
+    DeliveryDriver(id: 'd2', name: 'أحمد سعيد', phone: '01123456789'),
+    DeliveryDriver(id: 'd3', name: 'محمود حسن', phone: '01234567890'),
   ];
 
   final String restaurantName;
@@ -1544,6 +1674,9 @@ class RestaurantSettings {
   final PrinterSettings printer;
   final List<CustomSalaryItem> customSalaryItems;
   final List<String> itemVariations;
+  final List<String> branches;
+  final List<DeliveryZone> deliveryZones;
+  final List<DeliveryDriver> deliveryDrivers;
   final String reportEmail;
   final String reportFrequency; // 'daily', 'weekly', 'monthly'
   final String cloudSyncUrl;
@@ -1566,6 +1699,9 @@ class RestaurantSettings {
     this.printer = const PrinterSettings(),
     this.customSalaryItems = const [],
     this.itemVariations = defaultItemVariations,
+    this.branches = defaultBranches,
+    this.deliveryZones = defaultDeliveryZones,
+    this.deliveryDrivers = defaultDeliveryDrivers,
     this.reportEmail = '',
     this.reportFrequency = 'daily',
     this.cloudSyncUrl = '',
@@ -1590,6 +1726,9 @@ class RestaurantSettings {
     PrinterSettings? printer,
     List<CustomSalaryItem>? customSalaryItems,
     List<String>? itemVariations,
+    List<String>? branches,
+    List<DeliveryZone>? deliveryZones,
+    List<DeliveryDriver>? deliveryDrivers,
     String? reportEmail,
     String? reportFrequency,
     String? cloudSyncUrl,
@@ -1616,6 +1755,9 @@ class RestaurantSettings {
       printer: printer ?? this.printer,
       customSalaryItems: customSalaryItems ?? this.customSalaryItems,
       itemVariations: itemVariations ?? this.itemVariations,
+      branches: branches ?? this.branches,
+      deliveryZones: deliveryZones ?? this.deliveryZones,
+      deliveryDrivers: deliveryDrivers ?? this.deliveryDrivers,
       reportEmail: reportEmail ?? this.reportEmail,
       reportFrequency: reportFrequency ?? this.reportFrequency,
       cloudSyncUrl: cloudSyncUrl ?? this.cloudSyncUrl,
@@ -1640,6 +1782,9 @@ class RestaurantSettings {
         'printer': printer.toJson(),
         'customSalaryItems': customSalaryItems.map((e) => e.toJson()).toList(),
         'itemVariations': itemVariations,
+        'branches': branches,
+        'deliveryZones': deliveryZones.map((e) => e.toJson()).toList(),
+        'deliveryDrivers': deliveryDrivers.map((e) => e.toJson()).toList(),
         'reportEmail': reportEmail,
         'reportFrequency': reportFrequency,
         'cloudSyncUrl': cloudSyncUrl,
@@ -1678,6 +1823,20 @@ class RestaurantSettings {
                 ?.map((e) => e.toString())
                 .toList() ??
             defaultItemVariations,
+        branches: (json['branches'] as List<dynamic>?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            defaultBranches,
+        deliveryZones: (json['deliveryZones'] as List<dynamic>?)
+                ?.map((e) =>
+                    DeliveryZone.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            defaultDeliveryZones,
+        deliveryDrivers: (json['deliveryDrivers'] as List<dynamic>?)
+                ?.map((e) =>
+                    DeliveryDriver.fromJson(e as Map<String, dynamic>))
+                .toList() ??
+            defaultDeliveryDrivers,
         reportEmail: json['reportEmail'] as String? ?? '',
         reportFrequency: json['reportFrequency'] as String? ?? 'daily',
         cloudSyncUrl: json['cloudSyncUrl'] as String? ?? '',
