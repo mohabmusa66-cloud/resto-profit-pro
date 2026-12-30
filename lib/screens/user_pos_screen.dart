@@ -1889,7 +1889,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                         ? Colors.white
                         : Colors.black87);
                 final fontWeight = item.fontStyleType.contains('bold')
-                    ? FontWeight.bold
+                    ? FontWeight.w900
                     : FontWeight.normal;
                 final fontStyle = item.fontStyleType.contains('italic')
                     ? FontStyle.italic
@@ -1912,18 +1912,22 @@ class _UserPosScreenState extends State<UserPosScreen> {
                         ),
                       ),
                       child: Column(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            item.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              color: titleColor,
-                              fontWeight: fontWeight,
-                              fontStyle: fontStyle,
-                              fontSize: 12,
+                          Expanded(
+                            child: Center(
+                              child: Text(
+                                item.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: titleColor,
+                                  fontWeight: fontWeight,
+                                  fontStyle: fontStyle,
+                                  fontSize: 13.5,
+                                  height: 1.2,
+                                ),
+                              ),
                             ),
                           ),
                           Row(

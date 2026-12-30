@@ -30,8 +30,8 @@ jobs:
       - name: Upload Windows Release Asset
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.8.0
-          name: RestoZone v1.8.0 (Windows EXE Installer)
-          files: build/windows/installer/RestoZone-Setup-v1.8.0.exe
+          tag_name: v1.8.1
+          name: RestoZone v1.8.1 (Windows EXE Installer)
+          files: build/windows/installer/RestoZone-Setup-v1.8.1.exe
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
