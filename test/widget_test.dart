@@ -1,9 +1,20 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:resto_profit/models/app_models.dart';
+import 'package:resto_profit/services/branch_sync_service.dart';
 import 'package:resto_profit/services/pnl_engine.dart';
+import 'package:resto_profit/state/app_state.dart';
+
+class _DirectHttpOverrides extends HttpOverrides {}
 
 void main() {
-  test('PnLEngine calculates Net Sales, COGS, Prime Cost, and Net Profit accurately', () {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+      'PnLEngine calculates Net Sales, COGS, Prime Cost, and Net Profit accurately',
+      () {
     final settings = RestaurantSettings(
       vatPercent: 14.0,
       pricesIncludeVat: false,
@@ -74,5 +85,362 @@ void main() {
     expect(pnl.primeCost, 525);
     expect(pnl.operatingProfit, 375); // 675 - 200 - 100
     expect(pnl.netProfit, 375);
+  });
+
+  test(
+      'PnLEngine handles VAT inclusive/exclusive, actual Card fees, OPEX breakdown & Break-Even today fallback',
+      () {
+    final now = DateTime.now();
+    // Use an earlier day in the same month (or same day if 1st) for fixed rent
+    final rentDate = now.day > 1
+        ? DateTime(now.year, now.month, now.day - 1)
+        : DateTime(now.year, now.month, 1);
+
+    final settingsIncl = RestaurantSettings(
+      vatPercent: 14.0,
+      pricesIncludeVat: true,
+      deliveryAppCommissionPercent: 10.0,
+      cardPaymentFeePercent: 2.0,
+    );
+
+    final sales = [
+      SaleEntry(
+        id: 's_cash',
+        date: now,
+        itemName: 'كشري كبير',
+        quantity: 10,
+        unitPrice: 114, // 1140 VAT-incl => 1000 net + 140 VAT
+        unitCostSnapshot: 30,
+        discountAmount: 0,
+        channel: SalesChannel.dineIn,
+        paymentMethod: PaymentMethod.cash,
+        recordedBy: 'cashier',
+      ),
+      SaleEntry(
+        id: 's_card',
+        date: now,
+        itemName: 'طاجن لحمة',
+        quantity: 5,
+        unitPrice: 114, // 570 VAT-incl => 500 net + 70 VAT
+        unitCostSnapshot: 40,
+        discountAmount: 0,
+        channel: SalesChannel.takeaway,
+        paymentMethod: PaymentMethod.card,
+        recordedBy: 'cashier',
+      ),
+    ];
+
+    final expenses = [
+      ExpenseEntry(
+        id: 'ex_rent',
+        date: rentDate,
+        title: 'إيجار شهري',
+        category: ExpenseCategory.rent,
+        amount: 3000,
+        isFixedMonthly: true,
+        recordedBy: 'admin',
+      ),
+      ExpenseEntry(
+        id: 'ex_elec',
+        date: now,
+        title: 'كهرباء',
+        category: ExpenseCategory.utilities,
+        amount: 80,
+        recordedBy: 'admin',
+      ),
+      ExpenseEntry(
+        id: 'ex_water',
+        date: now,
+        title: 'مياه',
+        category: ExpenseCategory.water,
+        amount: 50,
+        recordedBy: 'admin',
+      ),
+      ExpenseEntry(
+        id: 'ex_gas',
+        date: now,
+        title: 'غاز',
+        category: ExpenseCategory.gas,
+        amount: 70,
+        recordedBy: 'admin',
+      ),
+      ExpenseEntry(
+        id: 'ex_credit',
+        date: now,
+        title: 'آجل موردين',
+        category: ExpenseCategory.creditPurchase,
+        amount: 120,
+        recordedBy: 'admin',
+      ),
+    ];
+
+    final pnlToday = PnLEngine.calculate(
+      allSales: sales,
+      allExpenses: expenses,
+      allWaste: const [],
+      settings: settingsIncl,
+      period: TimePeriod.today,
+    );
+
+    expect(pnlToday.grossSales, 1710);
+    expect(pnlToday.vatCollected, closeTo(210.0, 0.01));
+    expect(pnlToday.netSales, closeTo(1500.0, 0.01));
+    // Card fee strictly 2% of Card gross/net (570 * 0.02 = 11.40)
+    expect(pnlToday.bankAndCardFees, closeTo(11.4, 0.01));
+    expect(pnlToday.utilities, 80);
+    expect(pnlToday.water, 50);
+    expect(pnlToday.gas, 70);
+    expect(pnlToday.creditPurchases, 120);
+    final expectedTodayOpex = now.day == 1 ? 3320.0 : 320.0;
+    expect(pnlToday.totalOpex, expectedTodayOpex);
+    // Monthly fixed cost fallback ensures dailyBreakEvenSales > 0 on TimePeriod.today
+    expect(pnlToday.dailyBreakEvenSales, greaterThan(0));
+
+    final pnlMonth = PnLEngine.calculate(
+      allSales: sales,
+      allExpenses: expenses,
+      allWaste: const [],
+      settings: settingsIncl,
+      period: TimePeriod.month,
+    );
+    expect(pnlMonth.rent, 3000);
+    expect(pnlMonth.totalOpex, 3320);
+
+    final report =
+        PnLEngine.buildTextReport(pnlMonth, settingsIncl, 'هذا الشهر');
+    expect(report.contains('مياه'), isTrue);
+    expect(report.contains('غاز'), isTrue);
+    expect(report.contains('آجل'), isTrue);
+
+    // Exclusive VAT verification
+    final settingsExcl = settingsIncl.copyWith(pricesIncludeVat: false);
+    final pnlExcl = PnLEngine.calculate(
+      allSales: [sales.first],
+      allExpenses: const [],
+      allWaste: const [],
+      settings: settingsExcl,
+      period: TimePeriod.today,
+    );
+    expect(pnlExcl.vatCollected, closeTo(1140 * 0.14, 0.01));
+  });
+
+  test(
+      'UserPermissions exposes all 31 permissions across admin, revoked, and dispatcher presets',
+      () {
+    expect(UserPermissions.totalPermissionCount, 31);
+    final admin = UserPermissions.adminDefaults();
+    expect(admin.grantedCount, 31);
+    expect(admin.canAccessDispatcher, isTrue);
+
+    final revoked = UserPermissions.allRevoked();
+    expect(revoked.grantedCount, 0);
+    expect(revoked.canAccessDispatcher, isFalse);
+
+    final dispatcher = UserPermissions.dispatcherDefaults();
+    expect(dispatcher.canAccessDispatcher, isTrue);
+    expect(dispatcher.canManageUsers, isFalse);
+  });
+
+  test(
+      'AppState handles proportional discounts, cancel metadata/stock restore, table variations, and remote BranchSyncService over localhost',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final state = AppState();
+    await state.init();
+
+    // Reconfigure receiver on a safe ephemeral test port (19876) to avoid OS conflicts
+    await state.updateSettings(
+      state.settings.copyWith(
+        enableOrderReceiver: true,
+        receiverPort: 19876,
+      ),
+    );
+    expect(BranchSyncService.isListening, isTrue);
+
+    // Add ingredient + menu items to deterministically test stock deduction & restore
+    final testIng = Ingredient(
+      id: 'ing_unit_test',
+      name: 'عدس اختبار',
+      unit: 'كجم',
+      costPerUnit: 40,
+      stockQuantity: 50,
+    );
+    await state.addOrUpdateIngredient(testIng);
+
+    final testItem1 = MenuItem(
+      id: 'menu_test_1',
+      name: 'كشري اختبار',
+      category: 'قسم كشري',
+      sellingPrice: 60,
+      recipe: [RecipeComponent(ingredientId: testIng.id, quantity: 2.0)],
+    );
+    final testItem2 = MenuItem(
+      id: 'menu_test_2',
+      name: 'طاجن اختبار',
+      category: 'قسم طواجن',
+      sellingPrice: 40,
+    );
+    await state.addOrUpdateMenuItem(testItem1);
+    await state.addOrUpdateMenuItem(testItem2);
+
+    // 1. Proportional discounts & unique IDs & stock deduction
+    final order = await state.completePosOrder(
+      items: [
+        OrderLineItem(
+          menuItemId: testItem1.id,
+          itemName: testItem1.name,
+          quantity: 1,
+          unitPrice: 60,
+          unitCost: 20,
+          variations: const ['بدون عدس'],
+        ),
+        OrderLineItem(
+          menuItemId: testItem2.id,
+          itemName: testItem2.name,
+          quantity: 1,
+          unitPrice: 40,
+          unitCost: 15,
+        ),
+      ],
+      channel: SalesChannel.callCenter,
+      paymentMethod: PaymentMethod.cash,
+      discount: 20,
+      deliveryFee: 25,
+      paidAmount: 105,
+      driverName: 'كريم محمد',
+      driverPhone: '01099998888',
+      branchName: 'فرع المهندسين',
+      deliveryZoneName: 'المهندسين',
+    );
+
+    final orderSales =
+        state.sales.where((s) => s.orderId == order.id).toList();
+    expect(orderSales.length, 2);
+    expect(orderSales[0].id, isNot(equals(orderSales[1].id)));
+    final sale1 = orderSales.firstWhere((s) => s.menuItemId == testItem1.id);
+    final sale2 = orderSales.firstWhere((s) => s.menuItemId == testItem2.id);
+    expect(sale1.discountAmount, closeTo(12.0, 0.01)); // 60% of 20
+    expect(sale2.discountAmount, closeTo(8.0, 0.01)); // 40% of 20
+
+    final ingAfterOrder =
+        state.ingredients.firstWhere((i) => i.id == testIng.id);
+    expect(ingAfterOrder.stockQuantity, closeTo(48.0, 0.01)); // 50 - 2
+
+    // 2. Canceling preserves branchName/deliveryZoneName/driverPhone and restores stock
+    await state.cancelPosOrder(order.id, 'تعديل العميل');
+    final canceled = state.orders.firstWhere((o) => o.id == order.id);
+    expect(canceled.isCancelled, isTrue);
+    expect(canceled.branchName, 'فرع المهندسين');
+    expect(canceled.deliveryZoneName, 'المهندسين');
+    expect(canceled.driverPhone, '01099998888');
+    expect(state.sales.where((s) => s.orderId == order.id).isEmpty, isTrue);
+
+    final ingAfterCancel =
+        state.ingredients.firstWhere((i) => i.id == testIng.id);
+    expect(ingAfterCancel.stockQuantity, closeTo(50.0, 0.01));
+
+    // 3. Table variations preservation & merge/transfer
+    await state.sendTableToKitchen(
+      tableNumber: '12',
+      items: [
+        OrderLineItem(
+          menuItemId: testItem1.id,
+          itemName: testItem1.name,
+          quantity: 1,
+          unitPrice: 60,
+          unitCost: 20,
+          variations: const ['بدون عدس'],
+        ),
+      ],
+    );
+    await state.sendTableToKitchen(
+      tableNumber: '12',
+      items: [
+        OrderLineItem(
+          menuItemId: testItem1.id,
+          itemName: testItem1.name,
+          quantity: 1,
+          unitPrice: 60,
+          unitCost: 20,
+          variations: const ['بدون حمص'],
+        ),
+        OrderLineItem(
+          menuItemId: testItem1.id,
+          itemName: testItem1.name,
+          quantity: 1,
+          unitPrice: 60,
+          unitCost: 20,
+          variations: const ['بدون عدس'],
+        ),
+      ],
+    );
+    final tbl12 = state.getOpenTable('12')!;
+    expect(tbl12.items.length, 2);
+    final noLentilsLine =
+        tbl12.items.firstWhere((l) => l.variations.contains('بدون عدس'));
+    expect(noLentilsLine.quantity, 2);
+
+    await state.transferOpenTable('12', '15');
+    expect(state.getOpenTable('12'), isNull);
+    final tbl15 = state.getOpenTable('15')!;
+    expect(tbl15.items.length, 2);
+
+    // 4. Localhost BranchSyncService HTTP ping & remote order arrival
+    await HttpOverrides.runWithHttpOverrides(() async {
+      const loopBranch = BranchConfig(
+        id: 'b_loop',
+        name: 'فرع تجريبي محلي',
+        publicIp: '127.0.0.1',
+        port: 19876,
+      );
+      final pingRes = await BranchSyncService.pingBranch(loopBranch);
+      expect(pingRes.success, isTrue);
+
+      final remoteOrder = PosOrder(
+        id: 'ord_remote_1',
+        orderNumber: 2055,
+        date: DateTime.now(),
+        items: [
+          OrderLineItem(
+            menuItemId: testItem1.id,
+            itemName: testItem1.name,
+            quantity: 2,
+            unitPrice: 60,
+            unitCost: 20,
+            variations: const ['بدون تقليه'],
+          ),
+        ],
+        channel: SalesChannel.callCenter,
+        paymentMethod: PaymentMethod.cash,
+        subtotal: 120,
+        discount: 0,
+        deliveryFee: 20,
+        grandTotal: 140,
+        paidAmount: 140,
+        changeAmount: 0,
+        customerName: 'عميل ريموت',
+        branchName: 'فرع تجريبي',
+        deliveryZoneName: 'مدينة نصر',
+        status: 'قيد التحضير',
+        cashierUsername: 'CallCenter',
+      );
+      final sendRes = await BranchSyncService.sendOrderToBranch(
+        branch: loopBranch,
+        order: remoteOrder,
+      );
+      expect(sendRes.success, isTrue);
+
+      // Allow event-loop delivery to complete receiveIncomingBranchOrder
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(state.orders.any((o) => o.id == 'ord_remote_1'), isTrue);
+      expect(state.sales.any((s) => s.orderId == 'ord_remote_1'), isTrue);
+
+      final ingAfterRemote =
+          state.ingredients.firstWhere((i) => i.id == testIng.id);
+      expect(ingAfterRemote.stockQuantity, closeTo(46.0, 0.01)); // 50 - 2*2
+    }, _DirectHttpOverrides());
+
+    // Clean up HTTP listener cleanly before test ends
+    await BranchSyncService.stopServer();
   });
 }

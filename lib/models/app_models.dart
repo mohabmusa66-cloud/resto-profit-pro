@@ -131,6 +131,8 @@ class UserPermissions {
     this.canCancelOrders = false,
   });
 
+  static const int totalPermissionCount = 31;
+
   factory UserPermissions.allRevoked() => const UserPermissions(
         canAccessPOS: false,
         canAccessDineIn: false,
@@ -138,6 +140,7 @@ class UserPermissions {
         canAccessDelivery: false,
         canAccessCallCenter: false,
         canAccessExternalApps: false,
+        canAccessDispatcher: false,
         canSendToKitchen: false,
         canCollectCash: false,
         canTransferTable: false,
@@ -171,6 +174,7 @@ class UserPermissions {
         canAccessDelivery,
         canAccessCallCenter,
         canAccessExternalApps,
+        canAccessDispatcher,
         canSendToKitchen,
         canCollectCash,
         canTransferTable,
@@ -974,6 +978,47 @@ class PosOrder {
     this.cancelledAt,
     required this.cashierUsername,
   });
+
+  PosOrder copyWith({
+    String? driverName,
+    String? driverPhone,
+    String? branchName,
+    String? deliveryZoneName,
+    String? status,
+    bool? isCancelled,
+    String? cancelReason,
+    String? cancelledBy,
+    DateTime? cancelledAt,
+  }) =>
+      PosOrder(
+        id: id,
+        orderNumber: orderNumber,
+        date: date,
+        items: items,
+        channel: channel,
+        paymentMethod: paymentMethod,
+        subtotal: subtotal,
+        discount: discount,
+        deliveryFee: deliveryFee,
+        grandTotal: grandTotal,
+        paidAmount: paidAmount,
+        changeAmount: changeAmount,
+        tableNumber: tableNumber,
+        customerName: customerName,
+        customerPhone: customerPhone,
+        customerAddress: customerAddress,
+        driverName: driverName ?? this.driverName,
+        driverPhone: driverPhone ?? this.driverPhone,
+        branchName: branchName ?? this.branchName,
+        deliveryZoneName: deliveryZoneName ?? this.deliveryZoneName,
+        kitchenNotes: kitchenNotes,
+        status: status ?? this.status,
+        isCancelled: isCancelled ?? this.isCancelled,
+        cancelReason: cancelReason ?? this.cancelReason,
+        cancelledBy: cancelledBy ?? this.cancelledBy,
+        cancelledAt: cancelledAt ?? this.cancelledAt,
+        cashierUsername: cashierUsername,
+      );
 
   Map<String, dynamic> toJson() => {
         'id': id,

@@ -105,28 +105,23 @@ class _HomeShellState extends State<HomeShell> {
           label: isAr ? 'الدسبتشر' : 'Dispatcher',
         ));
       }
-      if (perms.canViewOrders || perms.canEditExpenses) {
-        pages.add(OperationsScreen(
-          state: widget.state,
-          userOnlyMode: !perms.canViewOrders && !perms.canEditExpenses,
-        ));
+      if (perms.canViewOrders ||
+          perms.canEditExpenses ||
+          perms.canLogWaste ||
+          perms.canLogPettyCash) {
+        pages.add(OperationsScreen(state: widget.state));
         navItems.add(NavigationDestination(
           icon: const Icon(Icons.receipt_long_outlined),
           selectedIcon: const Icon(Icons.receipt_long),
-          label: isAr ? 'الأوردرات' : 'Orders',
-        ));
-      } else if (perms.canLogWaste || perms.canLogPettyCash) {
-        pages.add(OperationsScreen(state: widget.state, userOnlyMode: true));
-        navItems.add(NavigationDestination(
-          icon: const Icon(Icons.delete_sweep_outlined),
-          selectedIcon: const Icon(Icons.delete_sweep),
-          label: isAr ? 'الهالك والمصروف' : 'Waste & Cash',
+          label: (perms.canViewOrders || perms.canEditExpenses)
+              ? (isAr ? 'الأوردرات' : 'Orders')
+              : (isAr ? 'الهالك والمصروف' : 'Waste & Cash'),
         ));
       }
       if (perms.canViewMenu) {
         pages.add(MenuRecipesScreen(
           state: widget.state,
-          readOnlyPriceList: !perms.canEditMenu,
+          readOnlyPriceList: !perms.canEditMenu && !perms.canManageIngredients,
         ));
         navItems.add(NavigationDestination(
           icon: const Icon(Icons.menu_book_outlined),
@@ -148,6 +143,23 @@ class _HomeShellState extends State<HomeShell> {
           icon: const Icon(Icons.badge_outlined),
           selectedIcon: const Icon(Icons.badge),
           label: isAr ? 'HR' : 'HR',
+        ));
+      }
+      if (perms.canViewReportsSummary ||
+          perms.canManageUsers ||
+          perms.canConfigurePrinter ||
+          perms.canAccessFingerprint) {
+        if (perms.canManageUsers || perms.canConfigurePrinter) {
+          pages.add(AdminSettingsScreen(state: widget.state));
+        } else {
+          pages.add(AnalyticsScreen(state: widget.state));
+        }
+        navItems.add(NavigationDestination(
+          icon: const Icon(Icons.settings_outlined),
+          selectedIcon: const Icon(Icons.settings),
+          label: (perms.canManageUsers || perms.canConfigurePrinter)
+              ? (isAr ? 'الإدارة' : 'Admin')
+              : (isAr ? 'تحليلات' : 'Analytics'),
         ));
       }
       if (pages.isEmpty) {

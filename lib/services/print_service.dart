@@ -59,14 +59,21 @@ class PrintService {
           '--------------------------------',
           'Order #${order.orderNumber} | ${_channelName(order.channel)}',
           'Date: ${order.date.year}-${order.date.month}-${order.date.day} ${order.date.hour}:${order.date.minute.toString().padLeft(2, '0')}',
-          'Cashier: ${order.cashierUsername}',
+          'Cashier: ${order.cashierUsername} | ${_paymentName(order.paymentMethod)}',
           if (order.tableNumber.isNotEmpty) 'Table: ${order.tableNumber}',
+          if (order.branchName.isNotEmpty) 'Branch: ${order.branchName}',
+          if (order.deliveryZoneName.isNotEmpty)
+            'Zone: ${order.deliveryZoneName}',
           if (order.customerName.isNotEmpty) 'Client: ${order.customerName}',
           if (order.customerPhone.isNotEmpty) 'Phone: ${order.customerPhone}',
           if (order.customerAddress.isNotEmpty) 'Addr: ${order.customerAddress}',
+          if (order.driverName.isNotEmpty)
+            'Driver: ${order.driverName}${order.driverPhone.isNotEmpty ? ' (${order.driverPhone})' : ''}',
           '--------------------------------',
-          ...order.items.map((i) =>
-              '${i.itemName} x${i.quantity} = ${i.lineTotal.toStringAsFixed(2)}'),
+          for (final i in order.items) ...[
+            '${i.itemName} x${i.quantity} = ${i.lineTotal.toStringAsFixed(2)}',
+            if (i.variations.isNotEmpty) '  * ${i.variations.join(' - ')}',
+          ],
           '--------------------------------',
           'Subtotal: ${order.subtotal.toStringAsFixed(2)}',
           if (order.discount > 0)
@@ -79,6 +86,7 @@ class PrintService {
           settings.printer.receiptFooter,
           '\n\n\n',
         ];
+        socket.add([0x1B, 0x40]); // ESC/POS init
         socket.add(utf8.encode(lines.join('\n')));
         // ESC/POS cut paper
         socket.add([0x1D, 0x56, 0x41, 0x10]);
@@ -935,6 +943,14 @@ class PrintService {
                       PnLEngine.formatMoney(pnl.grossSales, c), 11),
                   _pdfRow('الخصومات:',
                       '- ${PnLEngine.formatMoney(pnl.discounts, c)}', 11),
+                  if (pnl.vatCollected > 0)
+                    _pdfRow('ضريبة القيمة المضافة:',
+                        '- ${PnLEngine.formatMoney(pnl.vatCollected, c)}', 11),
+                  if (pnl.deliveryCommissions > 0)
+                    _pdfRow(
+                        'عمولات تطبيقات التوصيل:',
+                        '- ${PnLEngine.formatMoney(pnl.deliveryCommissions, c)}',
+                        11),
                   _pdfRow('صافي المبيعات (Net Sales):',
                       PnLEngine.formatMoney(pnl.netSales, c), 12,
                       bold: true),

@@ -138,6 +138,37 @@ class AppState extends ChangeNotifier {
     if (orders.any((o) => o.id == order.id)) return;
     orders.insert(0, order);
     await _storage.saveOrders(orders);
+
+    // Sync items to local branch Sales & Stock if not already recorded
+    final hasSales = sales.any((s) => s.orderId == order.id);
+    if (!hasSales && order.items.isNotEmpty) {
+      final subtotal = order.subtotal > 0
+          ? order.subtotal
+          : order.items.fold(0.0, (s, l) => s + l.lineTotal);
+      for (int i = 0; i < order.items.length; i++) {
+        final line = order.items[i];
+        final lineDisc = subtotal > 0
+            ? order.discount * (line.lineTotal / subtotal)
+            : 0.0;
+        await addSale(
+          SaleEntry(
+            id: 's_${order.id}_$i',
+            orderId: order.id,
+            date: order.date,
+            menuItemId: line.menuItemId,
+            itemName: line.itemName,
+            quantity: line.quantity,
+            unitPrice: line.unitPrice,
+            unitCostSnapshot: line.unitCost,
+            discountAmount: lineDisc,
+            channel: order.channel,
+            paymentMethod: order.paymentMethod,
+            recordedBy: order.cashierUsername,
+            notes: 'طلب وارد #${order.orderNumber}',
+          ),
+        );
+      }
+    }
     notifyListeners();
   }
 
@@ -152,10 +183,14 @@ class AppState extends ChangeNotifier {
       );
     }
     final target = matches.first;
-    if (target.isCurrentDevice && target.publicIp.trim().isEmpty) {
+    final cleanIp = target.publicIp.trim();
+    if (target.isCurrentDevice &&
+        (cleanIp.isEmpty ||
+            cleanIp == '127.0.0.1' ||
+            cleanIp == 'localhost')) {
       return BranchSendResult(
         success: true,
-        message: 'تم تسجيل الأوردر على هذا الجهاز (${target.name})',
+        message: 'تم تسجيل الأوردر مباشرة على هذا الجهاز (${target.name})',
       );
     }
     return BranchSyncService.sendOrderToBranch(branch: target, order: order);
@@ -325,12 +360,14 @@ class AppState extends ChangeNotifier {
     orders.insert(0, order);
     await _storage.saveOrders(orders);
 
-    // Auto-insert into P&L Sales & deduct stock
-    final perLineDisc = items.isNotEmpty ? discount / items.length : 0.0;
-    for (final line in items) {
+    // Auto-insert into P&L Sales & deduct stock with proportional discount & unique ID
+    for (int i = 0; i < items.length; i++) {
+      final line = items[i];
+      final lineDisc =
+          subtotal > 0 ? discount * (line.lineTotal / subtotal) : 0.0;
       await addSale(
         SaleEntry(
-          id: 's_${now.millisecondsSinceEpoch}_${line.menuItemId}',
+          id: 's_${now.millisecondsSinceEpoch}_${i}_${line.menuItemId}',
           orderId: orderId,
           date: now,
           menuItemId: line.menuItemId,
@@ -338,7 +375,7 @@ class AppState extends ChangeNotifier {
           quantity: line.quantity,
           unitPrice: line.unitPrice,
           unitCostSnapshot: line.unitCost,
-          discountAmount: perLineDisc,
+          discountAmount: lineDisc,
           channel: channel,
           paymentMethod: paymentMethod,
           recordedBy: currentUser?.username ?? 'user',
@@ -348,6 +385,11 @@ class AppState extends ChangeNotifier {
     }
 
     return order;
+  }
+
+  static String _lineMergeKey(OrderLineItem line) {
+    final sortedVars = List<String>.from(line.variations)..sort();
+    return '${line.menuItemId}::${line.unitPrice.toStringAsFixed(2)}::${sortedVars.join('|')}';
   }
 
   Future<OpenTableOrder> sendTableToKitchen({
@@ -363,20 +405,22 @@ class AppState extends ChangeNotifier {
     if (idx != -1) {
       final existing = openTables[idx];
       final Map<String, OrderLineItem> merged = {
-        for (final line in existing.items) line.menuItemId: line,
+        for (final line in existing.items) _lineMergeKey(line): line,
       };
       for (final newLine in items) {
-        if (merged.containsKey(newLine.menuItemId)) {
-          final prev = merged[newLine.menuItemId]!;
-          merged[newLine.menuItemId] = OrderLineItem(
+        final key = _lineMergeKey(newLine);
+        if (merged.containsKey(key)) {
+          final prev = merged[key]!;
+          merged[key] = OrderLineItem(
             menuItemId: prev.menuItemId,
             itemName: prev.itemName,
             quantity: prev.quantity + newLine.quantity,
             unitPrice: newLine.unitPrice,
             unitCost: newLine.unitCost,
+            variations: prev.variations,
           );
         } else {
-          merged[newLine.menuItemId] = newLine;
+          merged[key] = newLine;
         }
       }
       final combinedNotes = [
@@ -444,23 +488,25 @@ class AppState extends ChangeNotifier {
         updatedAt: DateTime.now(),
       );
     } else {
-      // Merge into target table
+      // Merge into target table keeping variations
       final target = openTables[toIdx];
       final Map<String, OrderLineItem> merged = {
-        for (final line in target.items) line.menuItemId: line,
+        for (final line in target.items) _lineMergeKey(line): line,
       };
       for (final line in fromOrder.items) {
-        if (merged.containsKey(line.menuItemId)) {
-          final prev = merged[line.menuItemId]!;
-          merged[line.menuItemId] = OrderLineItem(
+        final key = _lineMergeKey(line);
+        if (merged.containsKey(key)) {
+          final prev = merged[key]!;
+          merged[key] = OrderLineItem(
             menuItemId: prev.menuItemId,
             itemName: prev.itemName,
             quantity: prev.quantity + line.quantity,
             unitPrice: line.unitPrice,
             unitCost: line.unitCost,
+            variations: prev.variations,
           );
         } else {
-          merged[line.menuItemId] = line;
+          merged[key] = line;
         }
       }
       openTables[toIdx] = target.copyWith(
@@ -520,36 +566,7 @@ class AppState extends ChangeNotifier {
   Future<void> updateOrderStatus(String orderId, String newStatus) async {
     final idx = orders.indexWhere((o) => o.id == orderId);
     if (idx != -1) {
-      final old = orders[idx];
-      orders[idx] = PosOrder(
-        id: old.id,
-        orderNumber: old.orderNumber,
-        date: old.date,
-        items: old.items,
-        channel: old.channel,
-        paymentMethod: old.paymentMethod,
-        subtotal: old.subtotal,
-        discount: old.discount,
-        deliveryFee: old.deliveryFee,
-        grandTotal: old.grandTotal,
-        paidAmount: old.paidAmount,
-        changeAmount: old.changeAmount,
-        tableNumber: old.tableNumber,
-        customerName: old.customerName,
-        customerPhone: old.customerPhone,
-        customerAddress: old.customerAddress,
-        driverName: old.driverName,
-        driverPhone: old.driverPhone,
-        branchName: old.branchName,
-        deliveryZoneName: old.deliveryZoneName,
-        kitchenNotes: old.kitchenNotes,
-        status: newStatus,
-        isCancelled: old.isCancelled,
-        cancelReason: old.cancelReason,
-        cancelledBy: old.cancelledBy,
-        cancelledAt: old.cancelledAt,
-        cashierUsername: old.cashierUsername,
-      );
+      orders[idx] = orders[idx].copyWith(status: newStatus);
       await _storage.saveOrders(orders);
       notifyListeners();
     }
@@ -563,35 +580,10 @@ class AppState extends ChangeNotifier {
   }) async {
     final idx = orders.indexWhere((o) => o.id == orderId);
     if (idx != -1) {
-      final old = orders[idx];
-      orders[idx] = PosOrder(
-        id: old.id,
-        orderNumber: old.orderNumber,
-        date: old.date,
-        items: old.items,
-        channel: old.channel,
-        paymentMethod: old.paymentMethod,
-        subtotal: old.subtotal,
-        discount: old.discount,
-        deliveryFee: old.deliveryFee,
-        grandTotal: old.grandTotal,
-        paidAmount: old.paidAmount,
-        changeAmount: old.changeAmount,
-        tableNumber: old.tableNumber,
-        customerName: old.customerName,
-        customerPhone: old.customerPhone,
-        customerAddress: old.customerAddress,
+      orders[idx] = orders[idx].copyWith(
         driverName: driverName,
         driverPhone: driverPhone,
-        branchName: old.branchName,
-        deliveryZoneName: old.deliveryZoneName,
-        kitchenNotes: old.kitchenNotes,
         status: newStatus,
-        isCancelled: old.isCancelled,
-        cancelReason: old.cancelReason,
-        cancelledBy: old.cancelledBy,
-        cancelledAt: old.cancelledAt,
-        cashierUsername: old.cashierUsername,
       );
       await _storage.saveOrders(orders);
       notifyListeners();
@@ -604,31 +596,12 @@ class AppState extends ChangeNotifier {
     final old = orders[idx];
     if (old.isCancelled) return;
 
-    orders[idx] = PosOrder(
-      id: old.id,
-      orderNumber: old.orderNumber,
-      date: old.date,
-      items: old.items,
-      channel: old.channel,
-      paymentMethod: old.paymentMethod,
-      subtotal: old.subtotal,
-      discount: old.discount,
-      deliveryFee: old.deliveryFee,
-      grandTotal: old.grandTotal,
-      paidAmount: old.paidAmount,
-      changeAmount: old.changeAmount,
-      tableNumber: old.tableNumber,
-      customerName: old.customerName,
-      customerPhone: old.customerPhone,
-      customerAddress: old.customerAddress,
-      driverName: old.driverName,
-      kitchenNotes: old.kitchenNotes,
+    orders[idx] = old.copyWith(
       status: 'ملغي',
       isCancelled: true,
       cancelReason: reason,
       cancelledBy: currentUser?.username ?? 'admin',
       cancelledAt: DateTime.now(),
-      cashierUsername: old.cashierUsername,
     );
     await _storage.saveOrders(orders);
 
@@ -739,9 +712,29 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> deleteSale(String id) async {
-    sales.removeWhere((e) => e.id == id);
-    await _storage.saveSales(sales);
-    notifyListeners();
+    final idx = sales.indexWhere((e) => e.id == id);
+    if (idx != -1) {
+      final sale = sales[idx];
+      if (sale.menuItemId != null) {
+        final mIdx = menuItems.indexWhere((m) => m.id == sale.menuItemId);
+        if (mIdx != -1) {
+          for (final comp in menuItems[mIdx].recipe) {
+            final iIdx =
+                ingredients.indexWhere((i) => i.id == comp.ingredientId);
+            if (iIdx != -1) {
+              ingredients[iIdx] = ingredients[iIdx].copyWith(
+                stockQuantity:
+                    ingredients[iIdx].stockQuantity + (comp.quantity * sale.quantity),
+              );
+            }
+          }
+          await _storage.saveIngredients(ingredients);
+        }
+      }
+      sales.removeAt(idx);
+      await _storage.saveSales(sales);
+      notifyListeners();
+    }
   }
 
   // --- Expenses ---
@@ -1026,14 +1019,23 @@ class AppState extends ChangeNotifier {
     double serviceTotal = 0;
     double mgmtTotal = 0;
 
+    final customAdd = settings.customSalaryItems
+        .where((i) => i.isAddition)
+        .fold(0.0, (s, i) => s + i.amount);
+    final customSub = settings.customSalaryItems
+        .where((i) => !i.isAddition)
+        .fold(0.0, (s, i) => s + i.amount);
+
     for (final emp in employees.where((e) => e.isActive)) {
       final p = calculatePayroll(emp, now.year, now.month);
       final grossEarned = (p.baseSalary +
               p.housingAllowance +
               p.transportAllowance +
-              p.totalBonuses -
+              p.totalBonuses +
+              customAdd -
               p.totalDeductions -
-              p.totalPenalties)
+              p.totalPenalties -
+              customSub)
           .clamp(0.0, double.infinity);
       if (emp.department.contains('مطبخ') || emp.department.contains('حلواني')) {
         kitchenTotal += grossEarned;

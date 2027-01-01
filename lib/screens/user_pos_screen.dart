@@ -7,6 +7,24 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'operations_screen.dart';
 
+class _PosCartLine {
+  final String key;
+  final String menuItemId;
+  int quantity;
+  double priceMultiplier;
+  String? fractionLabel;
+  List<String> variations;
+
+  _PosCartLine({
+    required this.key,
+    required this.menuItemId,
+    this.quantity = 1,
+    this.priceMultiplier = 1.0,
+    this.fractionLabel,
+    List<String>? variations,
+  }) : variations = variations ?? [];
+}
+
 class UserPosScreen extends StatefulWidget {
   final AppState state;
   const UserPosScreen({super.key, required this.state});
@@ -16,15 +34,17 @@ class UserPosScreen extends StatefulWidget {
 }
 
 class _UserPosScreenState extends State<UserPosScreen> {
-  final Map<String, int> _cart = {};
-  final Map<String, List<String>> _cartVariations = {};
-  String? _selectedCartItemId;
+  final List<_PosCartLine> _cartLines = [];
+  String? _selectedCartKey;
+  String _numpadBuffer = '';
   String? _selectedBranch;
   DeliveryZone? _selectedZone;
+  DeliveryDriver? _selectedDriver;
   SalesChannel _channel = SalesChannel.dineIn;
   PaymentMethod _paymentMethod = PaymentMethod.cash;
   String _selectedCategory = 'الكل';
   String _searchQuery = '';
+  final ScrollController _catScrollCtrl = ScrollController();
 
   final _tableCtrl = TextEditingController(text: '1');
   final _guestCountCtrl = TextEditingController(text: '2');
@@ -67,6 +87,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
 
   @override
   void dispose() {
+    _catScrollCtrl.dispose();
     _tableCtrl.dispose();
     _guestCountCtrl.dispose();
     _custNameCtrl.dispose();
@@ -80,31 +101,64 @@ class _UserPosScreenState extends State<UserPosScreen> {
     super.dispose();
   }
 
+  void _resetOrderForm({bool clearCustomer = true}) {
+    _cartLines.clear();
+    _selectedCartKey = null;
+    _numpadBuffer = '';
+    _discCtrl.text = '0';
+    _notesCtrl.clear();
+    if (clearCustomer) {
+      _custNameCtrl.clear();
+      _custPhoneCtrl.clear();
+      _custAddrCtrl.clear();
+      _driverCtrl.clear();
+      _selectedDriver = null;
+      _selectedZone = null;
+      _delivFeeCtrl.text = (_channel == SalesChannel.delivery ||
+              _channel == SalesChannel.callCenter)
+          ? widget.state.settings.defaultDeliveryFee.toStringAsFixed(0)
+          : '0';
+    }
+  }
+
   List<OrderLineItem> _buildCartLineItems() {
     final ingMap = widget.state.ingredientMap;
     final lines = <OrderLineItem>[];
-    for (final entry in _cart.entries) {
-      final m =
-          widget.state.menuItems.where((x) => x.id == entry.key).firstOrNull;
+    for (final entry in _cartLines) {
+      final m = widget.state.menuItems
+          .where((x) => x.id == entry.menuItemId)
+          .firstOrNull;
       if (m != null) {
+        final effectiveUnitPrice = double.parse(
+            (m.sellingPrice * entry.priceMultiplier).toStringAsFixed(2));
+        final effectiveUnitCost = double.parse(
+            (m.calculateUnitCost(ingMap) * entry.priceMultiplier)
+                .toStringAsFixed(2));
+        final allVars = <String>[
+          if (entry.fractionLabel != null) 'وزن/جزء: ${entry.fractionLabel}',
+          ...entry.variations,
+        ];
         lines.add(OrderLineItem(
           menuItemId: m.id,
-          itemName: m.name,
-          quantity: entry.value,
-          unitPrice: m.sellingPrice,
-          unitCost: m.calculateUnitCost(ingMap),
-          variations: List<String>.from(_cartVariations[m.id] ?? const []),
+          itemName: entry.fractionLabel != null
+              ? '${m.name} (${entry.fractionLabel})'
+              : m.name,
+          quantity: entry.quantity,
+          unitPrice: effectiveUnitPrice,
+          unitCost: effectiveUnitCost,
+          variations: allVars,
         ));
       }
     }
     return lines;
   }
 
-  Future<void> _openVariationsDialog([String? itemId]) async {
-    final targetId = itemId ??
-        _selectedCartItemId ??
-        (_cart.isNotEmpty ? _cart.keys.last : null);
-    if (targetId == null || !_cart.containsKey(targetId)) {
+  Future<void> _openVariationsDialog([String? cartKey]) async {
+    final targetKey = cartKey ??
+        _selectedCartKey ??
+        (_cartLines.isNotEmpty ? _cartLines.last.key : null);
+    final targetIdx = _cartLines.indexWhere((e) => e.key == targetKey);
+    if (targetIdx == -1) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(widget.state.isAr
@@ -114,11 +168,14 @@ class _UserPosScreenState extends State<UserPosScreen> {
       );
       return;
     }
+    final entry = _cartLines[targetIdx];
     final isAr = widget.state.isAr;
-    final menuItem =
-        widget.state.menuItems.where((m) => m.id == targetId).firstOrNull;
+    final menuItem = widget.state.menuItems
+        .where((m) => m.id == entry.menuItemId)
+        .firstOrNull;
     final allVars = widget.state.settings.itemVariations;
-    final selected = List<String>.from(_cartVariations[targetId] ?? const []);
+    final selected = List<String>.from(entry.variations);
+    bool splitOneUnit = false;
 
     await showDialog(
       context: context,
@@ -129,30 +186,50 @@ class _UserPosScreenState extends State<UserPosScreen> {
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           content: SingleChildScrollView(
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: allVars.map((v) {
-                final isSel = selected.contains(v);
-                return FilterChip(
-                  label: Text(v,
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight:
-                              isSel ? FontWeight.bold : FontWeight.normal)),
-                  selected: isSel,
-                  selectedColor: Colors.amber.shade200,
-                  onSelected: (checked) {
-                    setS(() {
-                      if (checked) {
-                        if (!selected.contains(v)) selected.add(v);
-                      } else {
-                        selected.remove(v);
-                      }
-                    });
-                  },
-                );
-              }).toList(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (entry.quantity > 1)
+                  CheckboxListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      isAr
+                          ? 'تطبيق على علبة واحدة فقط (فصل عن الـ ${entry.quantity})'
+                          : 'Apply to 1 item only (split line)',
+                      style: const TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.bold),
+                    ),
+                    value: splitOneUnit,
+                    onChanged: (v) => setS(() => splitOneUnit = v ?? false),
+                  ),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: allVars.map((v) {
+                    final isSel = selected.contains(v);
+                    return FilterChip(
+                      label: Text(v,
+                          style: TextStyle(
+                              fontSize: 12,
+                              fontWeight:
+                                  isSel ? FontWeight.bold : FontWeight.normal)),
+                      selected: isSel,
+                      selectedColor: Colors.amber.shade200,
+                      onSelected: (checked) {
+                        setS(() {
+                          if (checked) {
+                            if (!selected.contains(v)) selected.add(v);
+                          } else {
+                            selected.remove(v);
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+              ],
             ),
           ),
           actions: [
@@ -165,10 +242,21 @@ class _UserPosScreenState extends State<UserPosScreen> {
             ElevatedButton(
               onPressed: () {
                 setState(() {
-                  if (selected.isEmpty) {
-                    _cartVariations.remove(targetId);
+                  if (splitOneUnit && entry.quantity > 1) {
+                    entry.quantity -= 1;
+                    final newKey =
+                        '${entry.menuItemId}_${DateTime.now().microsecondsSinceEpoch}';
+                    _cartLines.add(_PosCartLine(
+                      key: newKey,
+                      menuItemId: entry.menuItemId,
+                      quantity: 1,
+                      priceMultiplier: entry.priceMultiplier,
+                      fractionLabel: entry.fractionLabel,
+                      variations: selected,
+                    ));
+                    _selectedCartKey = newKey;
                   } else {
-                    _cartVariations[targetId] = selected;
+                    entry.variations = selected;
                   }
                 });
                 Navigator.pop(ctx);
@@ -182,7 +270,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
   }
 
   Future<void> _openSendToKitchenDialog() async {
-    if (_cart.isEmpty) return;
+    if (_cartLines.isEmpty) return;
     final isAr = widget.state.isAr;
     final c = widget.state.settings.currencySymbol;
     final branches = widget.state.settings.branches;
@@ -263,26 +351,29 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     customerName: _custNameCtrl.text.trim(),
                     customerPhone: _custPhoneCtrl.text.trim(),
                     customerAddress: _custAddrCtrl.text.trim(),
+                    driverName: _selectedDriver?.name ?? _driverCtrl.text.trim(),
+                    driverPhone: _selectedDriver?.phone ?? '',
                     branchName: chosenBranch,
                     deliveryZoneName: _selectedZone?.name ?? '',
                     kitchenNotes: _notesCtrl.text.trim(),
                     status: 'قيد التحضير',
                   );
+                  final sendRes = await widget.state
+                      .sendOrderToBranchRemote(order, chosenBranch);
                   setState(() {
                     _selectedBranch = chosenBranch;
-                    _cart.clear();
-                    _cartVariations.clear();
-                    _selectedCartItemId = null;
-                    _notesCtrl.clear();
+                    _resetOrderForm();
                   });
                   if (ctx.mounted) Navigator.pop(ctx);
                   if (mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(isAr
-                            ? 'تم إرسال أوردر #${order.orderNumber} إلى $chosenBranch والدسبتشر'
-                            : 'Order #${order.orderNumber} sent to $chosenBranch'),
-                        backgroundColor: AppTheme.profitGreen,
+                            ? 'أوردر #${order.orderNumber} -> $chosenBranch (${sendRes.message})'
+                            : 'Order #${order.orderNumber} -> $chosenBranch (${sendRes.message})'),
+                        backgroundColor: sendRes.success
+                            ? AppTheme.profitGreen
+                            : Colors.orange.shade800,
                       ),
                     );
                   }
@@ -371,10 +462,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                 guestCount: guests,
               );
               setState(() {
-                _cart.clear();
-                _cartVariations.clear();
-                _selectedCartItemId = null;
-                _notesCtrl.clear();
+                _resetOrderForm(clearCustomer: false);
               });
               if (ctx.mounted) Navigator.pop(ctx);
               if (mounted) {
@@ -817,34 +905,63 @@ class _UserPosScreenState extends State<UserPosScreen> {
   }
 
   void _addToCart(String id) {
+    final menuItem =
+        widget.state.menuItems.where((m) => m.id == id).firstOrNull;
+    if (menuItem == null || !menuItem.isAvailable) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(widget.state.isAr
+              ? 'هذا الصنف غير متاح حالياً'
+              : 'Item currently unavailable'),
+        ),
+      );
+      return;
+    }
     setState(() {
-      _cart[id] = (_cart[id] ?? 0) + 1;
-      _selectedCartItemId = id;
+      _numpadBuffer = '';
+      // Prefer merging with an existing plain (no-variations & full-portion) line of same item
+      final plainIdx = _cartLines.indexWhere((l) =>
+          l.menuItemId == id &&
+          l.variations.isEmpty &&
+          l.fractionLabel == null &&
+          l.priceMultiplier == 1.0);
+      if (plainIdx != -1) {
+        _cartLines[plainIdx].quantity += 1;
+        _selectedCartKey = _cartLines[plainIdx].key;
+      } else {
+        final newKey = '${id}_${DateTime.now().microsecondsSinceEpoch}';
+        _cartLines.add(_PosCartLine(key: newKey, menuItemId: id, quantity: 1));
+        _selectedCartKey = newKey;
+      }
     });
   }
 
-  void _removeFromCart(String id) {
+  void _removeFromCartKey(String key) {
     setState(() {
-      final current = _cart[id] ?? 0;
-      if (current <= 1) {
-        _cart.remove(id);
-        _cartVariations.remove(id);
-        if (_selectedCartItemId == id) {
-          _selectedCartItemId = _cart.isNotEmpty ? _cart.keys.last : null;
+      _numpadBuffer = '';
+      final idx = _cartLines.indexWhere((l) => l.key == key);
+      if (idx == -1) return;
+      if (_cartLines[idx].quantity <= 1) {
+        _cartLines.removeAt(idx);
+        if (_selectedCartKey == key) {
+          _selectedCartKey = _cartLines.isNotEmpty ? _cartLines.last.key : null;
         }
       } else {
-        _cart[id] = current - 1;
+        _cartLines[idx].quantity -= 1;
       }
     });
   }
 
   double get _cartSubtotal {
     double total = 0;
-    for (final entry in _cart.entries) {
-      final item =
-          widget.state.menuItems.where((m) => m.id == entry.key).firstOrNull;
+    for (final entry in _cartLines) {
+      final item = widget.state.menuItems
+          .where((m) => m.id == entry.menuItemId)
+          .firstOrNull;
       if (item != null) {
-        total += item.sellingPrice * entry.value;
+        final unit = double.parse(
+            (item.sellingPrice * entry.priceMultiplier).toStringAsFixed(2));
+        total += unit * entry.quantity;
       }
     }
     return total;
@@ -854,16 +971,22 @@ class _UserPosScreenState extends State<UserPosScreen> {
     setState(() {
       _channel = ch;
       if (ch == SalesChannel.delivery || ch == SalesChannel.callCenter) {
-        _delivFeeCtrl.text =
-            widget.state.settings.defaultDeliveryFee.toStringAsFixed(0);
+        if (_selectedZone != null) {
+          _delivFeeCtrl.text =
+              _selectedZone!.isCustom ? _delivFeeCtrl.text : _selectedZone!.fee.toStringAsFixed(0);
+        } else {
+          _delivFeeCtrl.text =
+              widget.state.settings.defaultDeliveryFee.toStringAsFixed(0);
+        }
       } else {
+        _selectedZone = null;
         _delivFeeCtrl.text = '0';
       }
     });
   }
 
   Future<void> _openCheckoutDialog() async {
-    if (_cart.isEmpty) return;
+    if (_cartLines.isEmpty) return;
     final isAr = widget.state.isAr;
     final c = widget.state.settings.currencySymbol;
     final canDiscount = widget.state.perms.canApplyDiscount;
@@ -873,6 +996,9 @@ class _UserPosScreenState extends State<UserPosScreen> {
     final initialTotal =
         (subtotal - disc + delivFee).clamp(0.0, double.infinity);
     _paidCtrl.text = initialTotal.toStringAsFixed(0);
+    final activeDrivers = widget.state.settings.deliveryDrivers
+        .where((d) => d.isActive)
+        .toList();
 
     await showModalBottomSheet(
       context: context,
@@ -998,12 +1124,48 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     Row(
                       children: [
                         Expanded(
-                          child: TextField(
-                            controller: _driverCtrl,
-                            decoration: InputDecoration(
-                              labelText: isAr ? 'اسم الطيار' : 'Driver',
-                            ),
-                          ),
+                          flex: 2,
+                          child: activeDrivers.isNotEmpty
+                              ? DropdownButtonFormField<DeliveryDriver?>(
+                                  initialValue: activeDrivers.any(
+                                          (d) => d.id == _selectedDriver?.id)
+                                      ? activeDrivers.firstWhere(
+                                          (d) => d.id == _selectedDriver!.id)
+                                      : null,
+                                  isExpanded: true,
+                                  decoration: InputDecoration(
+                                    labelText: isAr
+                                        ? 'تحديد المندوب (اختياري)'
+                                        : 'Driver (Optional)',
+                                  ),
+                                  items: [
+                                    DropdownMenuItem<DeliveryDriver?>(
+                                      value: null,
+                                      child: Text(isAr
+                                          ? 'يُحدد من الدسبتشر'
+                                          : 'Assign in Dispatcher'),
+                                    ),
+                                    ...activeDrivers.map((d) => DropdownMenuItem(
+                                          value: d,
+                                          child: Text(
+                                              '${d.name} (${d.phone})',
+                                              overflow: TextOverflow.ellipsis),
+                                        )),
+                                  ],
+                                  onChanged: (d) {
+                                    setS(() {
+                                      _selectedDriver = d;
+                                      _driverCtrl.text = d?.name ?? '';
+                                    });
+                                  },
+                                )
+                              : TextField(
+                                  controller: _driverCtrl,
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        isAr ? 'اسم المندوب' : 'Driver Name',
+                                  ),
+                                ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -1167,6 +1329,11 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   ElevatedButton.icon(
                     onPressed: () async {
                       final orderItems = _buildCartLineItems();
+                      final targetBranch = _selectedBranch ??
+                          (widget.state.settings.branches.firstOrNull ?? '');
+                      final isDeliveryFlow =
+                          _channel == SalesChannel.delivery ||
+                              _channel == SalesChannel.callCenter;
 
                       final order = await widget.state.completePosOrder(
                         items: orderItems,
@@ -1181,27 +1348,23 @@ class _UserPosScreenState extends State<UserPosScreen> {
                         customerName: _custNameCtrl.text.trim(),
                         customerPhone: _custPhoneCtrl.text.trim(),
                         customerAddress: _custAddrCtrl.text.trim(),
-                        driverName: _driverCtrl.text.trim(),
-                        branchName: _selectedBranch ??
-                            (widget.state.settings.branches.firstOrNull ?? ''),
-                        deliveryZoneName: _selectedZone?.name ?? '',
+                        driverName:
+                            _selectedDriver?.name ?? _driverCtrl.text.trim(),
+                        driverPhone: _selectedDriver?.phone ?? '',
+                        branchName: isDeliveryFlow ? targetBranch : '',
+                        deliveryZoneName:
+                            isDeliveryFlow ? (_selectedZone?.name ?? '') : '',
                         kitchenNotes: _notesCtrl.text.trim(),
-                        status: (_channel == SalesChannel.delivery ||
-                                _channel == SalesChannel.callCenter)
-                            ? 'قيد التحضير'
-                            : 'مكتمل',
+                        status: isDeliveryFlow ? 'قيد التحضير' : 'مكتمل',
                       );
 
+                      if (isDeliveryFlow && targetBranch.isNotEmpty) {
+                        await widget.state
+                            .sendOrderToBranchRemote(order, targetBranch);
+                      }
+
                       setState(() {
-                        _cart.clear();
-                        _cartVariations.clear();
-                        _selectedCartItemId = null;
-                        _discCtrl.text = '0';
-                        _custNameCtrl.clear();
-                        _custPhoneCtrl.clear();
-                        _custAddrCtrl.clear();
-                        _driverCtrl.clear();
-                        _notesCtrl.clear();
+                        _resetOrderForm();
                       });
 
                       if (ctx.mounted) Navigator.pop(ctx);
@@ -1269,23 +1432,67 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade700),
                 ),
-                if (order.customerName.isNotEmpty)
+                if (order.branchName.isNotEmpty)
+                  Text(
+                    '${isAr ? 'الفرع:' : 'Branch:'} ${order.branchName}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 11, fontWeight: FontWeight.bold),
+                  ),
+                if (order.deliveryZoneName.isNotEmpty)
+                  Text(
+                    '${isAr ? 'المنطقة:' : 'Zone:'} ${order.deliveryZoneName}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                if (order.customerName.isNotEmpty ||
+                    order.customerPhone.isNotEmpty ||
+                    order.customerAddress.isNotEmpty)
                   Text(
                     '${order.customerName} (${order.customerPhone})\n${order.customerAddress}',
                     textAlign: TextAlign.center,
                     style: const TextStyle(fontSize: 11),
                   ),
+                if (order.driverName.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(top: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.teal.shade50,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      '${isAr ? 'المندوب:' : 'Driver:'} ${order.driverName}${order.driverPhone.isNotEmpty ? ' (${order.driverPhone})' : ''}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.primaryDark),
+                    ),
+                  ),
                 const Divider(),
                 ...order.items.map((item) => Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                              child: Text('${item.itemName} × ${item.quantity}',
-                                  style: const TextStyle(fontSize: 12))),
-                          Text(PnLEngine.formatMoney(item.lineTotal, c),
-                              style: const TextStyle(fontSize: 12)),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                  child: Text('${item.itemName} × ${item.quantity}',
+                                      style: const TextStyle(fontSize: 12))),
+                              Text(PnLEngine.formatMoney(item.lineTotal, c),
+                                  style: const TextStyle(fontSize: 12)),
+                            ],
+                          ),
+                          if (item.variations.isNotEmpty)
+                            Text(
+                              '  • ${item.variations.join(' - ')}',
+                              style: TextStyle(
+                                  fontSize: 10, color: Colors.teal.shade700),
+                            ),
                         ],
                       ),
                     )),
@@ -1294,7 +1501,10 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   _receiptLine(isAr ? 'الخصم:' : 'Discount:',
                       '-${PnLEngine.formatMoney(order.discount, c)}'),
                 if (order.deliveryFee > 0)
-                  _receiptLine(isAr ? 'التوصيل:' : 'Delivery:',
+                  _receiptLine(
+                      order.deliveryZoneName.isNotEmpty
+                          ? '${isAr ? 'التوصيل' : 'Delivery'} (${order.deliveryZoneName}):'
+                          : (isAr ? 'التوصيل:' : 'Delivery:'),
                       '+${PnLEngine.formatMoney(order.deliveryFee, c)}'),
                 _receiptLine(isAr ? 'الإجمالي:' : 'Total:',
                     PnLEngine.formatMoney(order.grandTotal, c),
@@ -1590,7 +1800,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
 
     final perms = widget.state.perms;
     final user = widget.state.currentUser;
-    final totalQty = _cart.values.fold(0, (a, b) => a + b);
+    final totalQty = _cartLines.fold(0, (a, b) => a + b.quantity);
     final discVal =
         perms.canApplyDiscount ? (double.tryParse(_discCtrl.text) ?? 0) : 0.0;
     final delivVal = double.tryParse(_delivFeeCtrl.text) ?? 0.0;
@@ -1707,19 +1917,32 @@ class _UserPosScreenState extends State<UserPosScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           child: Row(
             children: [
-              Container(
-                width: 30,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFC2185B),
-                  borderRadius: BorderRadius.circular(4),
+              InkWell(
+                onTap: () {
+                  if (_catScrollCtrl.hasClients) {
+                    _catScrollCtrl.animateTo(
+                      (_catScrollCtrl.offset - 120)
+                          .clamp(0.0, _catScrollCtrl.position.maxScrollExtent),
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOut,
+                    );
+                  }
+                },
+                child: Container(
+                  width: 30,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFC2185B),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Icon(Icons.chevron_left,
+                      color: Colors.white, size: 20),
                 ),
-                child: const Icon(Icons.chevron_left,
-                    color: Colors.white, size: 20),
               ),
               const SizedBox(width: 4),
               Expanded(
                 child: ListView(
+                  controller: _catScrollCtrl,
                   scrollDirection: Axis.horizontal,
                   children: categories.map((cat) {
                     final selected = _selectedCategory == cat;
@@ -1755,15 +1978,27 @@ class _UserPosScreenState extends State<UserPosScreen> {
                 ),
               ),
               const SizedBox(width: 4),
-              Container(
-                width: 30,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFC2185B),
-                  borderRadius: BorderRadius.circular(4),
+              InkWell(
+                onTap: () {
+                  if (_catScrollCtrl.hasClients) {
+                    _catScrollCtrl.animateTo(
+                      (_catScrollCtrl.offset + 120)
+                          .clamp(0.0, _catScrollCtrl.position.maxScrollExtent),
+                      duration: const Duration(milliseconds: 220),
+                      curve: Curves.easeOut,
+                    );
+                  }
+                },
+                child: Container(
+                  width: 30,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFC2185B),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Icon(Icons.chevron_right,
+                      color: Colors.white, size: 20),
                 ),
-                child: const Icon(Icons.chevron_right,
-                    color: Colors.white, size: 20),
               ),
             ],
           ),
@@ -2200,19 +2435,25 @@ class _UserPosScreenState extends State<UserPosScreen> {
               itemCount: filteredMenu.length,
               itemBuilder: (ctx, i) {
                 final item = filteredMenu[i];
-                final qty = _cart[item.id] ?? 0;
+                final qty = _cartLines
+                    .where((l) => l.menuItemId == item.id)
+                    .fold<int>(0, (s, l) => s + l.quantity);
                 // Default reference-style palette: Gold / Teal / Soft Green
                 final Color defaultTileColor = i % 5 == 0
                     ? const Color(0xFF38A89D)
                     : (i % 7 == 0
                         ? const Color(0xFF8BC34A)
                         : const Color(0xFFDDA148));
-                final baseBg = item.buttonColorValue != null
-                    ? Color(item.buttonColorValue!)
-                    : defaultTileColor;
-                final customTextColor = item.textColorValue != null
-                    ? Color(item.textColorValue!)
-                    : null;
+                final baseBg = !item.isAvailable
+                    ? Colors.grey.shade400
+                    : (item.buttonColorValue != null
+                        ? Color(item.buttonColorValue!)
+                        : defaultTileColor);
+                final customTextColor = !item.isAvailable
+                    ? Colors.black54
+                    : (item.textColorValue != null
+                        ? Color(item.textColorValue!)
+                        : null);
                 final titleColor = customTextColor ??
                     (baseBg.computeLuminance() < 0.42
                         ? Colors.white
@@ -2240,55 +2481,84 @@ class _UserPosScreenState extends State<UserPosScreen> {
                           width: qty > 0 ? 2.4 : 1,
                         ),
                       ),
-                      child: Column(
+                      child: Stack(
                         children: [
-                          Expanded(
-                            child: Center(
-                              child: Text(
-                                item.name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: titleColor,
-                                  fontWeight: fontWeight,
-                                  fontStyle: fontStyle,
-                                  fontSize: 13.5,
-                                  height: 1.2,
-                                ),
-                              ),
-                            ),
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          Column(
                             children: [
-                              Text(
-                                PnLEngine.formatMoney(item.sellingPrice, c),
-                                style: TextStyle(
-                                  color: titleColor,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 11,
+                              Expanded(
+                                child: Center(
+                                  child: Text(
+                                    item.name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: titleColor,
+                                      fontWeight: fontWeight,
+                                      fontStyle: fontStyle,
+                                      fontSize: 13.5,
+                                      height: 1.2,
+                                      decoration: item.isAvailable
+                                          ? null
+                                          : TextDecoration.lineThrough,
+                                    ),
+                                  ),
                                 ),
                               ),
-                              if (qty > 0)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 1),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black87,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    '×$qty',
-                                    style: const TextStyle(
-                                      color: Colors.amber,
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    PnLEngine.formatMoney(item.sellingPrice, c),
+                                    style: TextStyle(
+                                      color: titleColor,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 11,
                                     ),
                                   ),
-                                ),
+                                  if (qty > 0)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 1),
+                                      decoration: BoxDecoration(
+                                        color: Colors.black87,
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: Text(
+                                        '×$qty',
+                                        style: const TextStyle(
+                                          color: Colors.amber,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
                             ],
                           ),
+                          if (!item.isAvailable)
+                            PositionedDirectional(
+                              top: 0,
+                              end: 0,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 5, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: Colors.red.shade700,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  isAr ? 'غير متاح' : 'Out',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
                       ),
                     ),
@@ -2361,7 +2631,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 4),
               color: Colors.white,
-              child: _cart.isEmpty
+              child: _cartLines.isEmpty
                   ? Center(
                       child: Text(
                         isAr
@@ -2372,32 +2642,50 @@ class _UserPosScreenState extends State<UserPosScreen> {
                       ),
                     )
                   : ListView(
-                      children: _cart.entries.map((entry) {
+                      children: _cartLines.map((entry) {
                         final item = widget.state.menuItems
-                            .where((m) => m.id == entry.key)
+                            .where((m) => m.id == entry.menuItemId)
                             .firstOrNull;
                         if (item == null) return const SizedBox.shrink();
-                        final vars = _cartVariations[item.id] ?? const [];
-                        final isSel = _selectedCartItemId == item.id;
+                        final unitPrice = double.parse(
+                            (item.sellingPrice * entry.priceMultiplier)
+                                .toStringAsFixed(2));
+                        final vars = <String>[
+                          if (entry.fractionLabel != null)
+                            'وزن/جزء: ${entry.fractionLabel}',
+                          ...entry.variations,
+                        ];
+                        final isSel = (_selectedCartKey ??
+                                (_cartLines.isNotEmpty
+                                    ? _cartLines.last.key
+                                    : null)) ==
+                            entry.key;
                         return Container(
                           color: isSel
-                              ? Colors.amber.withValues(alpha: 0.14)
+                              ? Colors.amber.withValues(alpha: 0.16)
                               : null,
                           child: ListTile(
                             dense: true,
                             visualDensity: VisualDensity.compact,
                             onTap: () {
-                              setState(() => _selectedCartItemId = item.id);
-                              _openVariationsDialog(item.id);
+                              setState(() {
+                                _selectedCartKey = entry.key;
+                                _numpadBuffer = '';
+                              });
+                              _openVariationsDialog(entry.key);
                             },
-                            title: Text(item.name,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.bold, fontSize: 12)),
+                            title: Text(
+                              entry.fractionLabel != null
+                                  ? '${item.name} (${entry.fractionLabel})'
+                                  : item.name,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.bold, fontSize: 12),
+                            ),
                             subtitle: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                    '${entry.value} × ${PnLEngine.formatMoney(item.sellingPrice, c)}',
+                                    '${entry.quantity} × ${PnLEngine.formatMoney(unitPrice, c)}',
                                     style: const TextStyle(fontSize: 11)),
                                 if (vars.isNotEmpty)
                                   Text(
@@ -2414,7 +2702,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
                               children: [
                                 Text(
                                   PnLEngine.formatMoney(
-                                      item.sellingPrice * entry.value, c),
+                                      unitPrice * entry.quantity, c),
                                   style: const TextStyle(
                                       fontWeight: FontWeight.bold,
                                       color: AppTheme.primary,
@@ -2423,7 +2711,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
                                 IconButton(
                                   icon: const Icon(Icons.remove_circle_outline,
                                       size: 18, color: AppTheme.lossRed),
-                                  onPressed: () => _removeFromCart(item.id),
+                                  onPressed: () =>
+                                      _removeFromCartKey(entry.key),
                                 ),
                               ],
                             ),
@@ -2487,12 +2776,63 @@ class _UserPosScreenState extends State<UserPosScreen> {
   }
 
   void _handleNumpadKey(String key) {
-    if (_cart.isEmpty) return;
-    final lastKey = _cart.keys.last;
+    if (_cartLines.isEmpty) return;
+    final targetKey = _selectedCartKey ?? _cartLines.last.key;
+    final idx = _cartLines.indexWhere((l) => l.key == targetKey);
+    final line = idx != -1 ? _cartLines[idx] : _cartLines.last;
+
     if (key == '←') {
-      _removeFromCart(lastKey);
-    } else if (int.tryParse(key) != null && int.parse(key) > 0) {
-      setState(() => _cart[lastKey] = int.parse(key));
+      if (_numpadBuffer.isNotEmpty) {
+        final shortened =
+            _numpadBuffer.substring(0, _numpadBuffer.length - 1);
+        final parsed = int.tryParse(shortened);
+        setState(() {
+          _numpadBuffer = shortened;
+          if (parsed != null && parsed > 0) {
+            line.quantity = parsed;
+          }
+        });
+      } else {
+        _removeFromCartKey(line.key);
+      }
+      return;
+    }
+
+    if (key == '.') {
+      setState(() {
+        _numpadBuffer = '';
+        line.priceMultiplier = 1.0;
+        line.fractionLabel = null;
+      });
+      return;
+    }
+
+    const fractionMap = <String, double>{
+      '1/2': 0.5,
+      '1/4': 0.25,
+      '1/8': 0.125,
+      '2/3': 2 / 3,
+      '3/4': 0.75,
+      '1/3': 1 / 3,
+    };
+    if (fractionMap.containsKey(key)) {
+      setState(() {
+        _numpadBuffer = '';
+        line.priceMultiplier = fractionMap[key]!;
+        line.fractionLabel = key;
+      });
+      return;
+    }
+
+    if (RegExp(r'^\d$').hasMatch(key)) {
+      final candidate = '$_numpadBuffer$key';
+      final parsed = int.tryParse(candidate);
+      if (parsed == null || parsed == 0) return;
+      setState(() {
+        _numpadBuffer =
+            candidate.length > 3 ? candidate.substring(0, 3) : candidate;
+        line.quantity = int.parse(_numpadBuffer);
+      });
     }
   }
 
@@ -2555,11 +2895,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     icon: Icons.cleaning_services_outlined,
                     color: const Color(0xFF16A34A),
                     height: 46,
-                    onTap: () => setState(() {
-                      _cart.clear();
-                      _cartVariations.clear();
-                      _selectedCartItemId = null;
-                    }),
+                    onTap: () =>
+                        setState(() => _resetOrderForm(clearCustomer: false)),
                   ),
                 ),
               const SizedBox(width: 4),
@@ -2569,13 +2906,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   icon: Icons.cancel_outlined,
                   color: const Color(0xFF3949AB),
                   height: 46,
-                  onTap: () => setState(() {
-                    _cart.clear();
-                    _cartVariations.clear();
-                    _selectedCartItemId = null;
-                    _discCtrl.text = '0';
-                    _notesCtrl.clear();
-                  }),
+                  onTap: () =>
+                      setState(() => _resetOrderForm(clearCustomer: true)),
                 ),
               ),
             ],
@@ -2717,11 +3049,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
                 color: const Color(0xFF16A34A),
                 height: 44,
                 width: 74,
-                onTap: () => setState(() {
-                  _cart.clear();
-                  _cartVariations.clear();
-                  _selectedCartItemId = null;
-                }),
+                onTap: () =>
+                    setState(() => _resetOrderForm(clearCustomer: false)),
               ),
           ],
         ),
@@ -2772,7 +3101,7 @@ class _UserPosScreenState extends State<UserPosScreen> {
   }
 
   Future<void> _instantCashCheckout() async {
-    if (_cart.isEmpty) return;
+    if (_cartLines.isEmpty) return;
     final isAr = widget.state.isAr;
     final lines = _buildCartLineItems();
     final disc = widget.state.perms.canApplyDiscount
@@ -2781,6 +3110,13 @@ class _UserPosScreenState extends State<UserPosScreen> {
     final fee = double.tryParse(_delivFeeCtrl.text) ?? 0.0;
     final grandTotal =
         (_cartSubtotal - disc + fee).clamp(0.0, double.infinity);
+    final isDeliveryFlow = _channel == SalesChannel.delivery ||
+        _channel == SalesChannel.callCenter ||
+        _channel == SalesChannel.deliveryApp;
+    final targetBranch = _selectedBranch ??
+        (widget.state.settings.branches.firstOrNull ?? '');
+    final driverName = _selectedDriver?.name ?? _driverCtrl.text.trim();
+    final driverPhone = _selectedDriver?.phone ?? '';
 
     final order = await widget.state.completePosOrder(
       items: lines,
@@ -2793,19 +3129,25 @@ class _UserPosScreenState extends State<UserPosScreen> {
       customerName: _custNameCtrl.text.trim(),
       customerPhone: _custPhoneCtrl.text.trim(),
       customerAddress: _custAddrCtrl.text.trim(),
-      driverName: _driverCtrl.text.trim(),
-      branchName: _selectedBranch ??
-          (widget.state.settings.branches.firstOrNull ?? ''),
+      driverName: driverName,
+      driverPhone: driverPhone,
+      branchName: targetBranch,
       deliveryZoneName: _selectedZone?.name ?? '',
       kitchenNotes: _notesCtrl.text.trim(),
-      status: 'محاسب عليها',
+      status: isDeliveryFlow
+          ? (driverName.isNotEmpty ? 'خرج للتوصيل' : 'قيد التحضير')
+          : 'محاسب عليها',
     );
+    String remoteMsg = '';
+    if (isDeliveryFlow && targetBranch.isNotEmpty) {
+      final res =
+          await widget.state.sendOrderToBranchRemote(order, targetBranch);
+      if (res.message.isNotEmpty) {
+        remoteMsg = ' (${res.message})';
+      }
+    }
     setState(() {
-      _cart.clear();
-      _cartVariations.clear();
-      _selectedCartItemId = null;
-      _discCtrl.text = '0';
-      _notesCtrl.clear();
+      _resetOrderForm();
     });
     if (widget.state.perms.canPrintReceipt) {
       await PrintService.printPosReceipt(
@@ -2817,8 +3159,8 @@ class _UserPosScreenState extends State<UserPosScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(isAr
-              ? 'تم إنهاء الأوردر كاش (#${order.orderNumber})'
-              : 'Cash order #${order.orderNumber} completed'),
+              ? 'تم إنهاء الأوردر كاش (#${order.orderNumber})$remoteMsg'
+              : 'Cash order #${order.orderNumber} completed$remoteMsg'),
           backgroundColor: AppTheme.profitGreen,
         ),
       );

@@ -16,6 +16,7 @@ class DispatcherScreen extends StatefulWidget {
 
 class _DispatcherScreenState extends State<DispatcherScreen> {
   String _filter = 'all'; // 'all', 'unassigned', 'ontheway', 'done'
+  bool _todayOnlySettlement = true;
 
   @override
   Widget build(BuildContext context) {
@@ -114,12 +115,16 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                                           mainAxisAlignment:
                                               MainAxisAlignment.spaceBetween,
                                           children: [
-                                            Text(
-                                              '#${o.orderNumber} • ${channelLabel(o.channel, isAr)}',
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.bold,
-                                                  fontSize: 15),
+                                            Expanded(
+                                              child: Text(
+                                                '#${o.orderNumber} • ${channelLabel(o.channel, isAr)}',
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 15),
+                                              ),
                                             ),
+                                            const SizedBox(width: 6),
                                             Chip(
                                               label: Text(
                                                 o.status,
@@ -174,18 +179,21 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                                             mainAxisAlignment:
                                                 MainAxisAlignment.spaceBetween,
                                             children: [
-                                              Text(
-                                                hasDriver
-                                                    ? '${isAr ? 'المندوب:' : 'Driver:'} ${o.driverName} ${o.driverPhone.isNotEmpty ? '(${o.driverPhone})' : ''}'
-                                                    : (isAr
-                                                        ? 'لم يتم تحديد مندوب بعد'
-                                                        : 'No driver assigned'),
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: hasDriver
-                                                      ? Colors.teal.shade900
-                                                      : Colors.amber.shade900,
+                                              Expanded(
+                                                child: Text(
+                                                  hasDriver
+                                                      ? '${isAr ? 'المندوب:' : 'Driver:'} ${o.driverName} ${o.driverPhone.isNotEmpty ? '(${o.driverPhone})' : ''}'
+                                                      : (isAr
+                                                          ? 'لم يتم تحديد مندوب بعد'
+                                                          : 'No driver assigned'),
+                                                  overflow: TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: hasDriver
+                                                        ? Colors.teal.shade900
+                                                        : Colors.amber.shade900,
+                                                  ),
                                                 ),
                                               ),
                                               TextButton.icon(
@@ -207,9 +215,10 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                                           ),
                                         ),
                                         const SizedBox(height: 8),
-                                        Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.end,
+                                        Wrap(
+                                          alignment: WrapAlignment.end,
+                                          spacing: 8,
+                                          runSpacing: 6,
                                           children: [
                                             OutlinedButton.icon(
                                               icon: const Icon(
@@ -224,8 +233,7 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                                                 settings: widget.state.settings,
                                               ),
                                             ),
-                                            if (o.status != 'مكتمل') ...[
-                                              const SizedBox(width: 8),
+                                            if (o.status != 'مكتمل')
                                               ElevatedButton.icon(
                                                 style: ElevatedButton.styleFrom(
                                                   backgroundColor:
@@ -241,7 +249,6 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                                                     .updateOrderStatus(
                                                         o.id, 'مكتمل'),
                                               ),
-                                            ],
                                           ],
                                         ),
                                       ],
@@ -255,105 +262,143 @@ class _DispatcherScreenState extends State<DispatcherScreen> {
                 ),
 
                 // Tab 2: Drivers Directory & Shift Settlement Print
-                ListView.builder(
-                  padding: const EdgeInsets.all(12),
-                  itemCount: drivers.length,
-                  itemBuilder: (ctx, i) {
-                    final d = drivers[i];
-                    final dOrders = deliveryOrders
-                        .where((o) =>
-                            o.driverName.trim() == d.name.trim() &&
-                            PnLEngine.isInPeriod(o.date, TimePeriod.today, now))
-                        .toList();
-                    final cashSum = dOrders
-                        .where((o) => o.paymentMethod == PaymentMethod.cash)
-                        .fold(0.0, (s, o) => s + o.grandTotal);
-                    final cardSum = dOrders
-                        .where((o) => o.paymentMethod == PaymentMethod.card)
-                        .fold(0.0, (s, o) => s + o.grandTotal);
-                    final feeSum =
-                        dOrders.fold(0.0, (s, o) => s + o.deliveryFee);
-
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: Padding(
+                Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      child: Row(
+                        children: [
+                          ChoiceChip(
+                            label: Text(isAr ? 'أوردرات اليوم' : 'Today'),
+                            selected: _todayOnlySettlement,
+                            onSelected: (_) =>
+                                setState(() => _todayOnlySettlement = true),
+                          ),
+                          const SizedBox(width: 8),
+                          ChoiceChip(
+                            label: Text(isAr ? 'كل الأوردرات' : 'All Orders'),
+                            selected: !_todayOnlySettlement,
+                            onSelected: (_) =>
+                                setState(() => _todayOnlySettlement = false),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: ListView.builder(
                         padding: const EdgeInsets.all(12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                CircleAvatar(
-                                  backgroundColor:
-                                      AppTheme.primary.withValues(alpha: 0.15),
-                                  child: const Icon(Icons.delivery_dining,
-                                      color: AppTheme.primary),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                        itemCount: drivers.length,
+                        itemBuilder: (ctx, i) {
+                          final d = drivers[i];
+                          final dOrders = deliveryOrders
+                              .where((o) =>
+                                  o.driverName.trim() == d.name.trim() &&
+                                  (!_todayOnlySettlement ||
+                                      PnLEngine.isInPeriod(
+                                          o.date, TimePeriod.today, now)))
+                              .toList();
+                          final cashSum = dOrders
+                              .where(
+                                  (o) => o.paymentMethod == PaymentMethod.cash)
+                              .fold(0.0, (s, o) => s + o.grandTotal);
+                          final cardSum = dOrders
+                              .where(
+                                  (o) => o.paymentMethod == PaymentMethod.card)
+                              .fold(0.0, (s, o) => s + o.grandTotal);
+                          final walletSum = dOrders
+                              .where((o) =>
+                                  o.paymentMethod == PaymentMethod.wallet)
+                              .fold(0.0, (s, o) => s + o.grandTotal);
+                          final feeSum =
+                              dOrders.fold(0.0, (s, o) => s + o.deliveryFee);
+
+                          return Card(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
                                     children: [
-                                      Text(d.name,
+                                      CircleAvatar(
+                                        backgroundColor: AppTheme.primary
+                                            .withValues(alpha: 0.15),
+                                        child: const Icon(Icons.delivery_dining,
+                                            color: AppTheme.primary),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(d.name,
+                                                style: const TextStyle(
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 15)),
+                                            Text(
+                                              '${isAr ? 'هاتف:' : 'Phone:'} ${d.phone}',
+                                              style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: Colors.grey.shade700),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Chip(
+                                        label: Text(
+                                          '${dOrders.length} ${isAr ? 'أوردر' : 'orders'}',
                                           style: const TextStyle(
                                               fontWeight: FontWeight.bold,
-                                              fontSize: 15)),
-                                      Text(
-                                        '${isAr ? 'هاتف:' : 'Phone:'} ${d.phone}',
-                                        style: TextStyle(
-                                            fontSize: 12,
-                                            color: Colors.grey.shade700),
+                                              fontSize: 11),
+                                        ),
                                       ),
                                     ],
                                   ),
-                                ),
-                                Chip(
-                                  label: Text(
-                                    '${dOrders.length} ${isAr ? 'أوردر اليوم' : 'orders'}',
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 11),
+                                  const Divider(height: 16),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      _statCol(isAr ? 'كاش' : 'Cash',
+                                          PnLEngine.formatMoney(cashSum, c),
+                                          Colors.green.shade700),
+                                      _statCol(isAr ? 'فيزا' : 'Visa',
+                                          PnLEngine.formatMoney(cardSum, c),
+                                          Colors.blue.shade700),
+                                      _statCol(isAr ? 'محفظة' : 'Wallet',
+                                          PnLEngine.formatMoney(walletSum, c),
+                                          Colors.purple.shade700),
+                                      _statCol(isAr ? 'الخدمة' : 'Service',
+                                          PnLEngine.formatMoney(feeSum, c),
+                                          Colors.amber.shade800),
+                                    ],
                                   ),
-                                ),
-                              ],
-                            ),
-                            const Divider(height: 16),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                _statCol(isAr ? 'كاش' : 'Cash',
-                                    PnLEngine.formatMoney(cashSum, c),
-                                    Colors.green.shade700),
-                                _statCol(isAr ? 'فيزا' : 'Visa',
-                                    PnLEngine.formatMoney(cardSum, c),
-                                    Colors.blue.shade700),
-                                _statCol(isAr ? 'الخدمة' : 'Service',
-                                    PnLEngine.formatMoney(feeSum, c),
-                                    Colors.amber.shade800),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              width: double.infinity,
-                              child: ElevatedButton.icon(
-                                icon: const Icon(Icons.print),
-                                label: Text(isAr
-                                    ? 'تقفيل المندوب وطباعة برنت كاشير'
-                                    : 'Settle Driver & Print'),
-                                onPressed: () =>
-                                    PrintService.printDriverSettlement(
-                                  driver: d,
-                                  driverOrders: dOrders,
-                                  settings: widget.state.settings,
-                                ),
+                                  const SizedBox(height: 10),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      icon: const Icon(Icons.print),
+                                      label: Text(isAr
+                                          ? 'تقفيل المندوب وطباعة برنت كاشير'
+                                          : 'Settle Driver & Print'),
+                                      onPressed: () =>
+                                          PrintService.printDriverSettlement(
+                                        driver: d,
+                                        driverOrders: dOrders,
+                                        settings: widget.state.settings,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
               ],
             ),

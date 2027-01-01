@@ -590,6 +590,7 @@ class StorageService {
             quantity: 2,
             unitPrice: menu[1].sellingPrice,
             unitCost: menu[1].calculateUnitCost(ingMap),
+            variations: const ['بدون حمص'],
           ),
           OrderLineItem(
             menuItemId: menu[13].id,
@@ -608,6 +609,43 @@ class StorageService {
         tableNumber: '4',
         cashierUsername: 'user',
       ),
+      PosOrder(
+        id: 'ord_2',
+        orderNumber: 1002,
+        date: today,
+        items: [
+          OrderLineItem(
+            menuItemId: menu[4].id,
+            itemName: menu[4].name,
+            quantity: 2,
+            unitPrice: menu[4].sellingPrice,
+            unitCost: menu[4].calculateUnitCost(ingMap),
+          ),
+          OrderLineItem(
+            menuItemId: menu[7].id,
+            itemName: menu[7].name,
+            quantity: 2,
+            unitPrice: menu[7].sellingPrice,
+            unitCost: menu[7].calculateUnitCost(ingMap),
+          ),
+        ],
+        channel: SalesChannel.callCenter,
+        paymentMethod: PaymentMethod.cash,
+        subtotal: 240,
+        deliveryFee: 25,
+        grandTotal: 265,
+        paidAmount: 265,
+        changeAmount: 0,
+        customerName: 'كريم محمود',
+        customerPhone: '01099887766',
+        customerAddress: '15 شارع مكرم عبيد، مدينة نصر',
+        branchName: 'فرع مدينة نصر',
+        deliveryZoneName: 'منطقة 2 - مدينة نصر',
+        driverName: 'محمد علي',
+        driverPhone: '01012345678',
+        status: 'في الطريق',
+        cashierUsername: 'callcenter',
+      ),
     ];
 
     final settings = RestaurantSettings();
@@ -617,6 +655,7 @@ class StorageService {
     await saveMenu(menu);
     await saveSales(sales);
     await saveOrders(orders);
+    await saveOpenTables([]);
     await saveExpenses(expenses);
     await saveWaste(waste);
     await saveEmployees(employees);
@@ -636,13 +675,47 @@ class StorageService {
         password: '123',
         fullName: 'المدير العام (أدمن)',
         role: UserRole.admin,
+        permissions: UserPermissions.adminDefaults(),
       ),
       AppUser(
         id: 'u_cashier',
         username: 'user',
         password: '123',
-        fullName: 'كاشير وكول سنتر',
-        role: UserRole.user,
+        fullName: 'كاشير الصالة والتيك أواي',
+        role: UserRole.cashier,
+        permissions: UserPermissions.cashierDefaults(),
+      ),
+      AppUser(
+        id: 'u_captain',
+        username: 'captain',
+        password: '123',
+        fullName: 'كابتن الصالة',
+        role: UserRole.captain,
+        permissions: UserPermissions.captainDefaults(),
+      ),
+      AppUser(
+        id: 'u_callcenter',
+        username: 'callcenter',
+        password: '123',
+        fullName: 'موظف الكول سنتر',
+        role: UserRole.callCenter,
+        permissions: UserPermissions.callCenterDefaults(),
+      ),
+      AppUser(
+        id: 'u_delivery',
+        username: 'delivery',
+        password: '123',
+        fullName: 'مسؤول الدليفري',
+        role: UserRole.delivery,
+        permissions: UserPermissions.deliveryDefaults(),
+      ),
+      AppUser(
+        id: 'u_dispatcher',
+        username: 'dispatcher',
+        password: '123',
+        fullName: 'دسبتشر التوصيل',
+        role: UserRole.dispatcher,
+        permissions: UserPermissions.dispatcherDefaults(),
       ),
       AppUser(
         id: 'u_hr',
@@ -650,6 +723,7 @@ class StorageService {
         password: '123',
         fullName: 'مسؤول الموارد البشرية (HR)',
         role: UserRole.hr,
+        permissions: UserPermissions.hrDefaults(),
       ),
     ];
     await saveUsers(users);
@@ -657,11 +731,15 @@ class StorageService {
     await saveMenu([]);
     await saveSales([]);
     await saveOrders([]);
+    await saveOpenTables([]);
     await saveExpenses([]);
     await saveWaste([]);
     await saveEmployees([]);
     await saveAttendance([]);
     await saveHrTransactions([]);
+    await saveSettings(RestaurantSettings());
+    final p = await _prefs;
+    await p.setBool(_kInitialized, true);
   }
 
   Future<List<AppUser>> loadUsers() async {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/app_models.dart';
 import '../services/pnl_engine.dart';
+import '../services/storage_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 
@@ -190,7 +191,8 @@ class _MenuListTab extends StatelessWidget {
       {MenuItem? existing}) {
     final isAr = state.isAr;
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    final catCtrl = TextEditingController(text: existing?.category ?? 'برجر');
+    final catCtrl = TextEditingController(
+        text: existing?.category ?? StorageService.kosharyCategories.first);
     final priceCtrl = TextEditingController(
         text: existing != null ? existing.sellingPrice.toString() : '');
     final packCtrl = TextEditingController(
@@ -201,6 +203,7 @@ class _MenuListTab extends StatelessWidget {
         text: existing != null ? existing.manualCostOverride.toString() : '0');
     final List<RecipeComponent> recipe =
         existing != null ? List.from(existing.recipe) : [];
+    bool isAvailable = existing?.isAvailable ?? true;
     int? selectedButtonColor = existing?.buttonColorValue;
     int? selectedTextColor = existing?.textColorValue;
     String selectedFontStyle = existing?.fontStyleType ?? 'bold';
@@ -265,29 +268,30 @@ class _MenuListTab extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    initialValue: const [
-                      'قسم كشري',
-                      'قسم طواجن',
-                      'قسم مشروبات',
-                      'قسم أصناف جانبية',
-                      'قسم حلو',
-                    ].contains(catCtrl.text)
+                    initialValue: StorageService.kosharyCategories
+                            .contains(catCtrl.text)
                         ? catCtrl.text
-                        : 'قسم كشري',
+                        : StorageService.kosharyCategories.first,
                     decoration: InputDecoration(
                         labelText: isAr ? 'القسم' : 'Category'),
-                    items: const [
-                      'قسم كشري',
-                      'قسم طواجن',
-                      'قسم مشروبات',
-                      'قسم أصناف جانبية',
-                      'قسم حلو',
-                    ]
+                    items: StorageService.kosharyCategories
                         .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                         .toList(),
                     onChanged: (v) {
                       if (v != null) catCtrl.text = v;
                     },
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(
+                      isAvailable
+                          ? (isAr ? 'متاح للبيع في الكاشير' : 'Available on POS')
+                          : (isAr ? 'متوقف مؤقتاً (غير متاح)' : 'Unavailable'),
+                      style: const TextStyle(fontSize: 12.5),
+                    ),
+                    value: isAvailable,
+                    onChanged: (v) => setS(() => isAvailable = v),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -631,6 +635,7 @@ class _MenuListTab extends StatelessWidget {
                     manualCostOverride:
                         double.tryParse(manualCostCtrl.text) ?? 0,
                     recipe: recipe,
+                    isAvailable: isAvailable,
                     buttonColorValue: selectedButtonColor,
                     textColorValue: selectedTextColor,
                     fontStyleType: selectedFontStyle,

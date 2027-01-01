@@ -77,8 +77,25 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                     if (order.tableNumber.isNotEmpty)
                       Text('${isAr ? 'طاولة رقم:' : 'Table:'} ${order.tableNumber}',
                           style: const TextStyle(fontSize: 12)),
+                    if (order.branchName.isNotEmpty)
+                      Text('${isAr ? 'الفرع:' : 'Branch:'} ${order.branchName}',
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.bold)),
+                    if (order.deliveryZoneName.isNotEmpty)
+                      Text(
+                          '${isAr ? 'منطقة التوصيل:' : 'Zone:'} ${order.deliveryZoneName} (${PnLEngine.formatMoney(order.deliveryFee, c)})',
+                          style: const TextStyle(fontSize: 12)),
+                    if (order.driverName.isNotEmpty)
+                      Text(
+                        '${isAr ? 'المندوب:' : 'Driver:'} ${order.driverName}${order.driverPhone.isNotEmpty ? ' (${order.driverPhone})' : ''}',
+                        style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: AppTheme.primary),
+                      ),
                     if (order.customerName.isNotEmpty ||
-                        order.customerPhone.isNotEmpty)
+                        order.customerPhone.isNotEmpty ||
+                        order.customerAddress.isNotEmpty)
                       Text(
                         '${isAr ? 'العميل:' : 'Client:'} ${order.customerName} (${order.customerPhone})\n${order.customerAddress}',
                         style: const TextStyle(fontSize: 11),
@@ -100,20 +117,34 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
               const Divider(),
               ...order.items.map((item) => Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '${item.itemName} × ${item.quantity}',
-                            style: const TextStyle(fontSize: 13),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                '${item.itemName} × ${item.quantity}',
+                                style: const TextStyle(fontSize: 13),
+                              ),
+                            ),
+                            Text(
+                              PnLEngine.formatMoney(item.lineTotal, c),
+                              style: const TextStyle(
+                                  fontSize: 13, fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                        if (item.variations.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 6, top: 2),
+                            child: Text(
+                              '• ${item.variations.join(' - ')}',
+                              style: TextStyle(
+                                  fontSize: 11, color: Colors.teal.shade800),
+                            ),
                           ),
-                        ),
-                        Text(
-                          PnLEngine.formatMoney(item.lineTotal, c),
-                          style: const TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.bold),
-                        ),
                       ],
                     ),
                   )),
@@ -270,15 +301,17 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
     final isAr = widget.state.isAr;
     final c = widget.state.settings.currencySymbol;
 
+    final q = _search.toLowerCase();
     final filtered = widget.state.orders.where((o) {
       if (_filter == 'active' && o.isCancelled) return false;
       if (_filter == 'cancelled' && !o.isCancelled) return false;
-      if (_search.isNotEmpty) {
-        final matchNum = '#${o.orderNumber}'.contains(_search) ||
-            '${o.orderNumber}'.contains(_search);
-        final matchPhone = o.customerPhone.contains(_search);
-        final matchName = o.customerName.contains(_search);
-        return matchNum || matchPhone || matchName;
+      if (q.isNotEmpty) {
+        final matchNum = '#${o.orderNumber}'.contains(q) ||
+            '${o.orderNumber}'.contains(q);
+        final matchPhone = o.customerPhone.toLowerCase().contains(q);
+        final matchName = o.customerName.toLowerCase().contains(q);
+        final matchBranch = o.branchName.toLowerCase().contains(q);
+        return matchNum || matchPhone || matchName || matchBranch;
       }
       return true;
     }).toList();
@@ -292,8 +325,8 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
             decoration: InputDecoration(
               isDense: true,
               hintText: isAr
-                  ? 'ابحث برقم الأوردر (مثال 1001) أو هاتف العميل...'
-                  : 'Search by Order # or phone...',
+                  ? 'ابحث برقم الأوردر (مثال 1001) أو الهاتف أو الفرع...'
+                  : 'Search by Order #, phone, or branch...',
               prefixIcon: const Icon(Icons.search, size: 18),
             ),
           ),
@@ -350,16 +383,20 @@ class _AdminOrdersScreenState extends State<AdminOrdersScreen> {
                         title: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            Text(
-                              '${channelLabel(o.channel, isAr)} • ${o.cashierUsername}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                                decoration: o.isCancelled
-                                    ? TextDecoration.lineThrough
-                                    : null,
+                            Expanded(
+                              child: Text(
+                                '${channelLabel(o.channel, isAr)} • ${o.cashierUsername}${o.branchName.isNotEmpty ? ' • ${o.branchName}' : ''}',
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                  decoration: o.isCancelled
+                                      ? TextDecoration.lineThrough
+                                      : null,
+                                ),
                               ),
                             ),
+                            const SizedBox(width: 6),
                             Text(
                               PnLEngine.formatMoney(o.grandTotal, c),
                               style: TextStyle(

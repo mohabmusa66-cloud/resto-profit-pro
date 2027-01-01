@@ -193,6 +193,7 @@ class PnLEngine {
     double discounts = 0;
     double recipeCogs = 0;
     double deliveryAppSales = 0;
+    double cardSalesTotal = 0;
     int totalItemsSold = 0;
     final Map<SalesChannel, double> salesByChannel = {
       for (final ch in SalesChannel.values) ch: 0.0,
@@ -200,14 +201,18 @@ class PnLEngine {
 
     for (final s in sales) {
       final gross = s.grossAmount;
+      final clampedDisc = s.discountAmount.clamp(0.0, gross);
       grossSales += gross;
-      discounts += s.discountAmount;
+      discounts += clampedDisc;
       recipeCogs += s.totalCostSnapshot;
       totalItemsSold += s.quantity;
-      final netLine = (gross - s.discountAmount).clamp(0.0, double.infinity);
+      final netLine = (gross - clampedDisc).clamp(0.0, double.infinity);
       salesByChannel[s.channel] = (salesByChannel[s.channel] ?? 0) + netLine;
       if (s.channel == SalesChannel.deliveryApp) {
         deliveryAppSales += netLine;
+      }
+      if (s.paymentMethod == PaymentMethod.card) {
+        cardSalesTotal += netLine;
       }
     }
 
@@ -348,19 +353,29 @@ class PnLEngine {
     final operatingMarginPercent =
         netSales > 0 ? (operatingProfit / netSales) * 100.0 : 0.0;
 
-    final estimatedCardFees =
-        netSales * (settings.cardPaymentFeePercent / 100.0) * 0.4; // ~40% card
+    // Actual card processing fees based on Card channel sales unless explicitly entered
+    final calculatedCardFees =
+        cardSalesTotal * (settings.cardPaymentFeePercent / 100.0);
     final bankAndCardFees =
-        bankFeesExpense > 0 ? bankFeesExpense : estimatedCardFees;
+        bankFeesExpense > 0 ? bankFeesExpense : calculatedCardFees;
     final totalOtherExpenses = bankAndCardFees + taxesOther;
 
     final netProfit = operatingProfit - totalOtherExpenses;
     final netMarginPercent =
         netSales > 0 ? (netProfit / netSales) * 100.0 : 0.0;
 
-    // Break-Even Calculation
-    final effectiveFixedCosts = fixedCostsTotal > 0
-        ? fixedCostsTotal
+    // Break-Even Calculation (use current month fixed costs fallback if viewing Today/Week)
+    double monthlyFixedFallback = fixedCostsTotal;
+    if (monthlyFixedFallback <= 0 &&
+        (period == TimePeriod.today || period == TimePeriod.week)) {
+      monthlyFixedFallback = allExpenses
+          .where((e) =>
+              isInPeriod(e.date, TimePeriod.month, now) &&
+              (e.isFixedMonthly || e.category == ExpenseCategory.rent))
+          .fold(0.0, (s, e) => s + e.amount);
+    }
+    final effectiveFixedCosts = monthlyFixedFallback > 0
+        ? monthlyFixedFallback
         : (rent + laborManagement + (totalLabor * 0.5));
     final variableCosts = totalCogs + packaging + bankAndCardFees;
     final variableCostRatio =
@@ -629,7 +644,10 @@ class PnLEngine {
 
 4) المصاريف التشغيلية (OPEX):
 - الإيجار: ${f(pnl.rent)}
-- الكهرباء والمياه والغاز: ${f(pnl.utilities)}
+- الكهرباء: ${f(pnl.utilities)}
+- المياه: ${f(pnl.water)}
+- الغاز: ${f(pnl.gas)}
+- آجل / مشتريات آجلة: ${f(pnl.creditPurchases)}
 - التغليف والعلب: ${f(pnl.packaging)}
 - التسويق والإعلانات: ${f(pnl.marketing)}
 - الصيانة والنظافة والنثريات: ${f(pnl.maintenance + pnl.cleaning + pnl.pettyCash)}

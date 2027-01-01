@@ -18,65 +18,71 @@ class OperationsScreen extends StatefulWidget {
   State<OperationsScreen> createState() => _OperationsScreenState();
 }
 
-class _OperationsScreenState extends State<OperationsScreen>
-    with SingleTickerProviderStateMixin {
-  late TabController _tab;
-
-  @override
-  void initState() {
-    super.initState();
-    _tab = TabController(length: widget.userOnlyMode ? 2 : 4, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tab.dispose();
-    super.dispose();
-  }
-
+class _OperationsScreenState extends State<OperationsScreen> {
   @override
   Widget build(BuildContext context) {
     final isAr = widget.state.isAr;
-    return Column(
-      children: [
-        Container(
-          color: AppTheme.primaryDark,
-          child: TabBar(
-            controller: _tab,
-            isScrollable: !widget.userOnlyMode,
-            labelColor: Colors.white,
-            unselectedLabelColor: Colors.white60,
-            indicatorColor: AppTheme.accent,
-            tabs: widget.userOnlyMode
-                ? [
-                    Tab(text: isAr ? 'الهالك والتالف' : 'Waste'),
-                    Tab(text: isAr ? 'مصروف نثري' : 'Petty Cash'),
-                  ]
-                : [
-                    Tab(text: isAr ? 'سجل الأوردرات' : 'Orders'),
-                    Tab(text: isAr ? 'المبيعات' : 'Sales'),
-                    Tab(text: isAr ? 'المصاريف والرواتب' : 'Expenses'),
-                    Tab(text: isAr ? 'الهالك والتالف' : 'Waste'),
-                  ],
+    final p = widget.state.perms;
+    final isSuper = widget.state.isSuperAdmin;
+
+    final showOrders = !widget.userOnlyMode && (isSuper || p.canViewOrders);
+    final showSales = !widget.userOnlyMode &&
+        (isSuper || p.canViewPnL || p.canViewReportsSummary);
+    final showFullExpenses = !widget.userOnlyMode && (isSuper || p.canEditExpenses);
+    final showPettyCash = !showFullExpenses && p.canLogPettyCash;
+    final showWaste = isSuper || p.canLogWaste || p.canEditExpenses;
+
+    final tabs = <Tab>[];
+    final views = <Widget>[];
+
+    if (showOrders) {
+      tabs.add(Tab(text: isAr ? 'سجل الأوردرات' : 'Orders'));
+      views.add(AdminOrdersScreen(state: widget.state));
+    }
+    if (showSales) {
+      tabs.add(Tab(text: isAr ? 'المبيعات' : 'Sales'));
+      views.add(_SalesTab(state: widget.state));
+    }
+    if (showFullExpenses || showPettyCash) {
+      tabs.add(Tab(
+          text: showFullExpenses
+              ? (isAr ? 'المصاريف والرواتب' : 'Expenses')
+              : (isAr ? 'مصروف نثري' : 'Petty Cash')));
+      views.add(_ExpensesTab(
+          state: widget.state, pettyCashOnly: !showFullExpenses));
+    }
+    if (showWaste) {
+      tabs.add(Tab(text: isAr ? 'الهالك والتالف' : 'Waste'));
+      views.add(_WasteTab(state: widget.state));
+    }
+
+    if (tabs.isEmpty) {
+      return Center(
+        child: Text(isAr
+            ? 'لا توجد صلاحيات لعرض العمليات'
+            : 'No operations permissions'),
+      );
+    }
+
+    return DefaultTabController(
+      length: tabs.length,
+      child: Column(
+        children: [
+          Container(
+            color: AppTheme.primaryDark,
+            child: TabBar(
+              isScrollable: tabs.length > 3,
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white60,
+              indicatorColor: AppTheme.accent,
+              tabs: tabs,
+            ),
           ),
-        ),
-        Expanded(
-          child: TabBarView(
-            controller: _tab,
-            children: widget.userOnlyMode
-                ? [
-                    _WasteTab(state: widget.state),
-                    _ExpensesTab(state: widget.state, pettyCashOnly: true),
-                  ]
-                : [
-                    AdminOrdersScreen(state: widget.state),
-                    _SalesTab(state: widget.state),
-                    _ExpensesTab(state: widget.state, pettyCashOnly: false),
-                    _WasteTab(state: widget.state),
-                  ],
+          Expanded(
+            child: TabBarView(children: views),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -176,11 +182,12 @@ class _SalesTab extends StatelessWidget {
                         fontWeight: FontWeight.bold,
                         color: AppTheme.profitGreen),
                   ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline,
-                        color: AppTheme.lossRed, size: 20),
-                    onPressed: () => state.deleteSale(s.id),
-                  ),
+                  if (state.isSuperAdmin || state.perms.canCancelOrders)
+                    IconButton(
+                      icon: const Icon(Icons.delete_outline,
+                          color: AppTheme.lossRed, size: 20),
+                      onPressed: () => state.deleteSale(s.id),
+                    ),
                 ],
               ),
             ),

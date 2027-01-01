@@ -17,10 +17,12 @@ class BranchSyncService {
   static HttpServer? _server;
   static int? _listeningPort;
   static String _currentBranchName = 'فرع تجريبي';
+  static String? _lastError;
   static void Function(PosOrder order)? _onOrderReceived;
 
   static bool get isListening => _server != null;
   static int? get listeningPort => _listeningPort;
+  static String? get lastError => _lastError;
 
   static Future<bool> startServer({
     required int port,
@@ -30,6 +32,7 @@ class BranchSyncService {
     if (kIsWeb) return false;
     _currentBranchName = branchName;
     _onOrderReceived = onOrderReceived;
+    _lastError = null;
 
     if (_server != null && _listeningPort == port) {
       return true;
@@ -37,7 +40,8 @@ class BranchSyncService {
     await stopServer();
 
     try {
-      final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
+      final server =
+          await HttpServer.bind(InternetAddress.anyIPv4, port, shared: true);
       _server = server;
       _listeningPort = port;
 
@@ -92,7 +96,8 @@ class BranchSyncService {
         }
       });
       return true;
-    } catch (_) {
+    } catch (e) {
+      _lastError = e.toString();
       _server = null;
       _listeningPort = null;
       return false;
@@ -108,10 +113,13 @@ class BranchSyncService {
   }
 
   static Uri _buildUri(BranchConfig branch, String path) {
-    final raw = branch.publicIp.trim();
+    final raw = branch.publicIp.trim().replaceAll(RegExp(r'/+$'), '');
     if (raw.startsWith('http://') || raw.startsWith('https://')) {
       final base = Uri.parse(raw);
-      return base.replace(path: path);
+      return base.replace(
+        port: base.hasPort ? base.port : branch.port,
+        path: path,
+      );
     }
     if (raw.contains(':')) {
       return Uri.parse('http://$raw$path');

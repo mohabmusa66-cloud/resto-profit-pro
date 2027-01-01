@@ -38,38 +38,53 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   late TextEditingController _footerCtrl;
   late bool _autoPrint;
 
-  // Email & Cloud Sync
+  // Email & Cloud Sync & Receiver
   late TextEditingController _reportEmailCtrl;
   late String _reportFreq;
   late TextEditingController _cloudUrlCtrl;
+  late TextEditingController _receiverPortCtrl;
 
   @override
   void initState() {
     super.initState();
+    _nameCtrl = TextEditingController();
+    _vatCtrl = TextEditingController();
+    _commCtrl = TextEditingController();
+    _delivFeeCtrl = TextEditingController();
+    _cardCtrl = TextEditingController();
+    _targetFoodCtrl = TextEditingController();
+    _targetLaborCtrl = TextEditingController();
+    _printerNameCtrl = TextEditingController();
+    _printerIpCtrl = TextEditingController();
+    _printerPortCtrl = TextEditingController();
+    _headerCtrl = TextEditingController();
+    _footerCtrl = TextEditingController();
+    _reportEmailCtrl = TextEditingController();
+    _cloudUrlCtrl = TextEditingController();
+    _receiverPortCtrl = TextEditingController();
+    _syncControllersFromSettings();
+  }
+
+  void _syncControllersFromSettings() {
     final s = widget.state.settings;
-    _nameCtrl = TextEditingController(text: s.restaurantName);
-    _vatCtrl = TextEditingController(text: s.vatPercent.toString());
-    _commCtrl =
-        TextEditingController(text: s.deliveryAppCommissionPercent.toString());
-    _delivFeeCtrl = TextEditingController(text: s.defaultDeliveryFee.toString());
-    _cardCtrl = TextEditingController(text: s.cardPaymentFeePercent.toString());
-    _targetFoodCtrl =
-        TextEditingController(text: s.targetFoodCostPercent.toString());
-    _targetLaborCtrl =
-        TextEditingController(text: s.targetLaborCostPercent.toString());
-
+    _nameCtrl.text = s.restaurantName;
+    _vatCtrl.text = s.vatPercent.toString();
+    _commCtrl.text = s.deliveryAppCommissionPercent.toString();
+    _delivFeeCtrl.text = s.defaultDeliveryFee.toString();
+    _cardCtrl.text = s.cardPaymentFeePercent.toString();
+    _targetFoodCtrl.text = s.targetFoodCostPercent.toString();
+    _targetLaborCtrl.text = s.targetLaborCostPercent.toString();
     _printerType = s.printer.printerType;
-    _printerNameCtrl = TextEditingController(text: s.printer.printerName);
-    _printerIpCtrl = TextEditingController(text: s.printer.printerIp);
-    _printerPortCtrl =
-        TextEditingController(text: s.printer.printerPort.toString());
-    _headerCtrl = TextEditingController(text: s.printer.receiptHeader);
-    _footerCtrl = TextEditingController(text: s.printer.receiptFooter);
+    _printerNameCtrl.text = s.printer.printerName;
+    _printerIpCtrl.text = s.printer.printerIp;
+    _printerPortCtrl.text = s.printer.printerPort.toString();
+    _headerCtrl.text = s.printer.receiptHeader;
+    _footerCtrl.text = s.printer.receiptFooter;
     _autoPrint = s.printer.autoPrintReceipt;
-
-    _reportEmailCtrl = TextEditingController(text: s.reportEmail);
+    _reportEmailCtrl.text = s.reportEmail;
     _reportFreq = s.reportFrequency;
-    _cloudUrlCtrl = TextEditingController(text: s.cloudSyncUrl);
+    _cloudUrlCtrl.text = s.cloudSyncUrl;
+    _receiverPortCtrl.text = s.receiverPort.toString();
   }
 
   @override
@@ -88,6 +103,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
     _footerCtrl.dispose();
     _reportEmailCtrl.dispose();
     _cloudUrlCtrl.dispose();
+    _receiverPortCtrl.dispose();
     super.dispose();
   }
 
@@ -112,6 +128,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         reportEmail: _reportEmailCtrl.text.trim(),
         reportFrequency: _reportFreq,
         cloudSyncUrl: _cloudUrlCtrl.text.trim(),
+        receiverPort: int.tryParse(_receiverPortCtrl.text.trim()) ?? s.receiverPort,
         printer: s.printer.copyWith(
           printerType: _printerType,
           printerName: _printerNameCtrl.text.trim(),
@@ -227,37 +244,59 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
         const SizedBox(height: 6),
         ...widget.state.users.map((u) => Card(
               margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: u.role == UserRole.admin
-                      ? AppTheme.primary.withValues(alpha: 0.15)
-                      : (u.role == UserRole.hr
-                          ? Colors.indigo.shade100
-                          : Colors.amber.shade100),
-                  child: Icon(
-                    u.role == UserRole.admin
-                        ? Icons.admin_panel_settings
-                        : (u.role == UserRole.hr
-                            ? Icons.badge
-                            : Icons.point_of_sale),
-                    color: u.role == UserRole.admin
-                        ? AppTheme.primary
-                        : (u.role == UserRole.hr
-                            ? Colors.indigo
-                            : AppTheme.accent),
-                  ),
-                ),
-                title: Text(u.fullName,
-                    style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Column(
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                        '${u.username} • ${_roleLabel(u.role, isAr)} • (${u.permissions.grantedCount}/30 ${isAr ? 'صلاحية' : 'perms'})'),
-                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        CircleAvatar(
+                          backgroundColor: u.role == UserRole.admin
+                              ? AppTheme.primary.withValues(alpha: 0.15)
+                              : (u.role == UserRole.hr
+                                  ? Colors.indigo.shade100
+                                  : Colors.amber.shade100),
+                          child: Icon(
+                            u.role == UserRole.admin
+                                ? Icons.admin_panel_settings
+                                : (u.role == UserRole.hr
+                                    ? Icons.badge
+                                    : Icons.point_of_sale),
+                            color: u.role == UserRole.admin
+                                ? AppTheme.primary
+                                : (u.role == UserRole.hr
+                                    ? Colors.indigo
+                                    : AppTheme.accent),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(u.fullName,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
+                              Text(
+                                '${u.username} • ${_roleLabel(u.role, isAr)} • (${u.permissions.grantedCount}/${UserPermissions.totalPermissionCount} ${isAr ? 'صلاحية' : 'perms'})',
+                                style: TextStyle(
+                                    fontSize: 12, color: Colors.grey.shade700),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Switch(
+                          value: u.isActive,
+                          onChanged: (val) => widget.state
+                              .updateUser(u.copyWith(isActive: val)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
                     Wrap(
                       spacing: 4,
-                      runSpacing: 2,
+                      runSpacing: 4,
                       children: [
                         if (u.permissions.canAccessDineIn)
                           _permDotChip(isAr ? 'صالة' : 'Hall', Colors.teal),
@@ -269,6 +308,9 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                         if (u.permissions.canAccessDelivery)
                           _permDotChip(
                               isAr ? 'دليفري' : 'Delivery', Colors.orange),
+                        if (u.permissions.canAccessDispatcher)
+                          _permDotChip(
+                              isAr ? 'دسبتشر' : 'Dispatcher', Colors.deepOrange),
                         if (u.permissions.canEditMenu)
                           _permDotChip(isAr ? 'منيو' : 'Menu', Colors.purple),
                         if (u.permissions.canViewPnL)
@@ -277,33 +319,31 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                           _permDotChip('HR', Colors.brown),
                       ],
                     ),
-                  ],
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: isAr ? 'تغيير الباسورد' : 'Change Password',
-                      icon: const Icon(Icons.key_outlined, size: 20),
-                      onPressed: () => _showChangePasswordDialog(context, u),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton.icon(
+                          icon: const Icon(Icons.key_outlined, size: 16),
+                          label: Text(isAr ? 'الباسورد' : 'Password',
+                              style: const TextStyle(fontSize: 11)),
+                          onPressed: () =>
+                              _showChangePasswordDialog(context, u),
+                        ),
+                        TextButton.icon(
+                          icon: const Icon(Icons.tune, size: 16),
+                          label: Text(isAr ? 'الصلاحيات' : 'Perms',
+                              style: const TextStyle(fontSize: 11)),
+                          onPressed: () => _showUserDialog(context, existing: u),
+                        ),
+                        if (u.id != widget.state.currentUser?.id)
+                          IconButton(
+                            tooltip: isAr ? 'حذف' : 'Delete',
+                            icon: const Icon(Icons.delete_outline,
+                                color: AppTheme.lossRed, size: 20),
+                            onPressed: () => widget.state.deleteUser(u.id),
+                          ),
+                      ],
                     ),
-                    IconButton(
-                      tooltip: isAr ? 'تعديل الصلاحيات' : 'Edit Permissions',
-                      icon: const Icon(Icons.tune, size: 20),
-                      onPressed: () =>
-                          _showUserDialog(context, existing: u),
-                    ),
-                    Switch(
-                      value: u.isActive,
-                      onChanged: (val) =>
-                          widget.state.updateUser(u.copyWith(isActive: val)),
-                    ),
-                    if (u.id != widget.state.currentUser?.id)
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline,
-                            color: AppTheme.lossRed, size: 20),
-                        onPressed: () => widget.state.deleteUser(u.id),
-                      ),
                   ],
                 ),
               ),
@@ -912,6 +952,53 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     ),
                   ],
                 ),
+                if (BranchSyncService.lastError != null &&
+                    BranchSyncService.lastError!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 4),
+                    child: Text(
+                      '${isAr ? 'ملاحظة الربط:' : 'Sync Notice:'} ${BranchSyncService.lastError}',
+                      style: const TextStyle(
+                          fontSize: 11, color: AppTheme.lossRed),
+                    ),
+                  ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    SizedBox(
+                      width: 130,
+                      child: TextField(
+                        controller: _receiverPortCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          isDense: true,
+                          labelText: isAr ? 'بورت الاستقبال' : 'Receiver Port',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.save_outlined, size: 16),
+                      label: Text(isAr ? 'حفظ البورت' : 'Save Port',
+                          style: const TextStyle(fontSize: 11)),
+                      onPressed: () {
+                        final p = int.tryParse(_receiverPortCtrl.text.trim());
+                        if (p == null || p < 1024 || p > 65535) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(isAr
+                                  ? 'أدخل رقم بورت صحيح (1024 - 65535)'
+                                  : 'Enter valid port (1024 - 65535)'),
+                              backgroundColor: AppTheme.lossRed,
+                            ),
+                          );
+                          return;
+                        }
+                        widget.state.updateSettings(s.copyWith(receiverPort: p));
+                      },
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 6),
                 Wrap(
                   spacing: 8,
@@ -1178,6 +1265,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
               child: OutlinedButton.icon(
                 onPressed: () async {
                   await widget.state.resetDemoData();
+                  if (mounted) setState(_syncControllersFromSettings);
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -1199,6 +1287,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                     foregroundColor: AppTheme.lossRed),
                 onPressed: () async {
                   await widget.state.clearAllData();
+                  if (mounted) setState(_syncControllersFromSettings);
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -1222,6 +1311,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
   void _showChangePasswordDialog(BuildContext context, AppUser user) {
     final isAr = widget.state.isAr;
     final passCtrl = TextEditingController();
+    final messenger = ScaffoldMessenger.of(context);
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1243,15 +1333,13 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
               if (passCtrl.text.trim().isEmpty) return;
               await widget.state.changePassword(user.id, passCtrl.text.trim());
               if (ctx.mounted) Navigator.pop(ctx);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(isAr
-                        ? 'تم تحديث كلمة المرور بنجاح'
-                        : 'Password updated'),
-                  ),
-                );
-              }
+              messenger.showSnackBar(
+                SnackBar(
+                  content: Text(isAr
+                      ? 'تم تحديث كلمة المرور بنجاح'
+                      : 'Password updated'),
+                ),
+              );
             },
             child: Text(isAr ? 'حفظ' : 'Save'),
           ),
@@ -1361,7 +1449,7 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '${isAr ? '1. قنوات البيع (POS)' : '1. POS Channels'} (${perms.grantedCount}/30):',
+                  '${isAr ? '1. قنوات البيع (POS)' : '1. POS Channels'} (${perms.grantedCount}/${UserPermissions.totalPermissionCount}):',
                   style: const TextStyle(
                       fontWeight: FontWeight.bold, color: AppTheme.primary),
                 ),
@@ -1557,18 +1645,55 @@ class _AdminSettingsScreenState extends State<AdminSettingsScreen> {
             ),
             ElevatedButton(
               onPressed: () {
-                if (nameCtrl.text.trim().isEmpty ||
-                    userCtrl.text.trim().isEmpty) {
+                final fullName = nameCtrl.text.trim();
+                final uname = userCtrl.text.trim();
+                final pwd = passCtrl.text.trim();
+                if (fullName.isEmpty || uname.isEmpty || pwd.isEmpty) {
+                  showDialog(
+                    context: ctx,
+                    builder: (eCtx) => AlertDialog(
+                      content: Text(isAr
+                          ? 'يرجى إدخال الاسم الكامل واسم المستخدم وكلمة المرور'
+                          : 'Please enter full name, username, and password'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(eCtx),
+                          child: Text(isAr ? 'حسناً' : 'OK'),
+                        ),
+                      ],
+                    ),
+                  );
+                  return;
+                }
+                final duplicate = widget.state.users.any((u) =>
+                    u.id != existing?.id &&
+                    u.username.toLowerCase() == uname.toLowerCase());
+                if (duplicate) {
+                  showDialog(
+                    context: ctx,
+                    builder: (eCtx) => AlertDialog(
+                      content: Text(isAr
+                          ? 'اسم المستخدم "$uname" مسجل بالفعل، اختر اسماً آخر'
+                          : 'Username "$uname" already exists'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(eCtx),
+                          child: Text(isAr ? 'حسناً' : 'OK'),
+                        ),
+                      ],
+                    ),
+                  );
                   return;
                 }
                 final userObj = AppUser(
                   id: existing?.id ??
                       'u_${DateTime.now().millisecondsSinceEpoch}',
-                  username: userCtrl.text.trim(),
-                  password: passCtrl.text,
-                  fullName: nameCtrl.text.trim(),
+                  username: uname,
+                  password: pwd,
+                  fullName: fullName,
                   role: role,
                   permissions: perms,
+                  isActive: existing?.isActive ?? true,
                 );
                 if (existing == null) {
                   widget.state.addUser(userObj);

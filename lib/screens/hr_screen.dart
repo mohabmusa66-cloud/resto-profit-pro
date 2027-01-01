@@ -575,9 +575,12 @@ class _PayrollTab extends StatelessWidget {
                   name: nameCtrl.text.trim(),
                   jobTitle: jobCtrl.text.trim(),
                   department: deptCtrl.text.trim(),
-                  baseSalary: double.tryParse(salaryCtrl.text) ?? 0,
-                  housingAllowance: double.tryParse(housingCtrl.text) ?? 0,
-                  transportAllowance: double.tryParse(transportCtrl.text) ?? 0,
+                  baseSalary:
+                      (double.tryParse(salaryCtrl.text) ?? 0).clamp(0, 1e9),
+                  housingAllowance:
+                      (double.tryParse(housingCtrl.text) ?? 0).clamp(0, 1e9),
+                  transportAllowance:
+                      (double.tryParse(transportCtrl.text) ?? 0).clamp(0, 1e9),
                   phone: phoneCtrl.text.trim(),
                 ),
               );
@@ -600,6 +603,9 @@ class _AttendanceTab extends StatelessWidget {
     final isAr = state.isAr;
     final now = DateTime.now();
     final todayStr = '${now.day}/${now.month}/${now.year}';
+    final dateTag = '${now.year}_${now.month}_${now.day}';
+    final hmStr =
+        '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -628,8 +634,12 @@ class _AttendanceTab extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('${emp.name} (${emp.jobTitle})',
-                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Expanded(
+                        child: Text('${emp.name} (${emp.jobTitle})',
+                            overflow: TextOverflow.ellipsis,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.bold)),
+                      ),
                       if (todayRec != null)
                         Text(
                           '${todayRec.checkInTime} - ${todayRec.checkOutTime}',
@@ -646,37 +656,49 @@ class _AttendanceTab extends StatelessWidget {
                         selected: todayRec?.status == AttendanceStatus.present,
                         color: AppTheme.profitGreen,
                         onTap: () => state.logAttendance(AttendanceRecord(
-                          id: 'att_${emp.id}_${now.day}',
+                          id: 'att_${emp.id}_$dateTag',
                           employeeId: emp.id,
                           date: now,
                           status: AttendanceStatus.present,
-                          checkInTime:
-                              '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+                          checkInTime: hmStr,
                           checkOutTime: '17:00',
                         )),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
                       _AttBtn(
                         label: isAr ? 'تأخير' : 'Late',
                         selected: todayRec?.status == AttendanceStatus.late,
                         color: AppTheme.warningAmber,
                         onTap: () => state.logAttendance(AttendanceRecord(
-                          id: 'att_${emp.id}_${now.day}',
+                          id: 'att_${emp.id}_$dateTag',
                           employeeId: emp.id,
                           date: now,
                           status: AttendanceStatus.late,
-                          checkInTime:
-                              '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+                          checkInTime: hmStr,
                           checkOutTime: '17:00',
                         )),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 4),
+                      _AttBtn(
+                        label: isAr ? 'نصف يوم' : 'Half',
+                        selected: todayRec?.status == AttendanceStatus.halfDay,
+                        color: Colors.blue,
+                        onTap: () => state.logAttendance(AttendanceRecord(
+                          id: 'att_${emp.id}_$dateTag',
+                          employeeId: emp.id,
+                          date: now,
+                          status: AttendanceStatus.halfDay,
+                          checkInTime: hmStr,
+                          checkOutTime: '13:00',
+                        )),
+                      ),
+                      const SizedBox(width: 4),
                       _AttBtn(
                         label: isAr ? 'غياب' : 'Absent',
                         selected: todayRec?.status == AttendanceStatus.absent,
                         color: AppTheme.lossRed,
                         onTap: () => state.logAttendance(AttendanceRecord(
-                          id: 'att_${emp.id}_${now.day}',
+                          id: 'att_${emp.id}_$dateTag',
                           employeeId: emp.id,
                           date: now,
                           status: AttendanceStatus.absent,
