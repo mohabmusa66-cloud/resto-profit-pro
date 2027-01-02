@@ -633,11 +633,13 @@ class AppState extends ChangeNotifier {
   PosOrder? lookupCustomerByPhone(String phone) {
     final p = phone.trim();
     if (p.length < 6) return null;
-    return orders
-        .where((o) =>
-            o.customerPhone.trim() == p &&
-            (o.customerName.isNotEmpty || o.customerAddress.isNotEmpty))
-        .firstOrNull;
+    final matching = orders.where((o) =>
+        o.customerPhone.trim() == p &&
+        (o.customerName.isNotEmpty ||
+            o.customerAddress.isNotEmpty ||
+            o.deliveryZoneName.isNotEmpty));
+    final active = matching.where((o) => !o.isCancelled);
+    return active.firstOrNull ?? matching.firstOrNull;
   }
 
   Future<String> syncToCloud() async {

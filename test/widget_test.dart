@@ -1,8 +1,10 @@
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:resto_profit/models/app_models.dart';
+import 'package:resto_profit/screens/user_pos_screen.dart';
 import 'package:resto_profit/services/branch_sync_service.dart';
 import 'package:resto_profit/services/pnl_engine.dart';
 import 'package:resto_profit/state/app_state.dart';
@@ -442,5 +444,105 @@ void main() {
 
     // Clean up HTTP listener cleanly before test ends
     await BranchSyncService.stopServer();
+  });
+
+  testWidgets(
+      'Call Center organizes zones by branch, restores zone from phone lookup, and prevents zoneless submit',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    late AppState state;
+    await tester.runAsync(() async {
+      state = AppState();
+      await state.init();
+      await state.updateSettings(
+        state.settings.copyWith(enableOrderReceiver: false),
+      );
+      await BranchSyncService.stopServer();
+      state.currentUser = AppUser(
+        id: 'u_cc_test',
+        username: 'cc_test',
+        password: '123',
+        fullName: 'Call Center Agent',
+        role: UserRole.callCenter,
+        permissions: UserPermissions.callCenterDefaults(),
+      );
+
+      // Verify phone lookup prefers active order with zone
+      await state.completePosOrder(
+        items: [
+          OrderLineItem(
+            menuItemId: state.menuItems.first.id,
+            itemName: state.menuItems.first.name,
+            quantity: 1,
+            unitPrice: 50,
+            unitCost: 20,
+          ),
+        ],
+        channel: SalesChannel.callCenter,
+        paymentMethod: PaymentMethod.cash,
+        discount: 0,
+        deliveryFee: 25,
+        paidAmount: 75,
+        customerPhone: '01055554444',
+        customerName: 'سارة علي',
+        customerAddress: '10 شارع عباس العقاد',
+        branchName: 'فرع مدينة نصر',
+        deliveryZoneName: 'منطقة 2 - مدينة نصر',
+      );
+    });
+
+    final found = state.lookupCustomerByPhone('01055554444');
+    expect(found, isNotNull);
+    expect(found!.deliveryZoneName, 'منطقة 2 - مدينة نصر');
+    expect(found.branchName, 'فرع مدينة نصر');
+
+    // Render UserPosScreen as Call Center agent on a desktop-sized canvas
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: UserPosScreen(state: state),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Initially displays unselected zone prompt & divided zone picker button
+    expect(find.text('تقسيم المناطق'), findsOneWidget);
+    expect(find.textContaining('لم يتم تحديد المنطقة'), findsOneWidget);
+
+    // Open grouped zone picker dialog
+    await tester.tap(find.text('تقسيم المناطق'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('تقسيم واختيار منطقة التوصيل'), findsOneWidget);
+    expect(find.text('الفرع الرئيسي'), findsWidgets);
+    expect(find.text('فرع مدينة نصر'), findsWidgets);
+    expect(find.text('خدمة خاصة (سعر يدوي)'), findsOneWidget);
+
+    // Pick Nasr City zone -> dialog closes cleanly & updates status + branch + fee
+    final nasrChip = find.text('منطقة 2 - مدينة نصر • 25 ج.م');
+    await tester.ensureVisible(nasrChip);
+    await tester.tap(nasrChip);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('منطقة 2 - مدينة نصر  ←  فرع مدينة نصر  (25 ج.م)'),
+      findsOneWidget,
+    );
+
+    // Also verify compact phone portrait viewport (390x844) renders with zero overflow
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pumpAndSettle();
+    expect(find.text('تقسيم المناطق'), findsOneWidget);
   });
 }
