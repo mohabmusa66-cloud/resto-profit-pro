@@ -642,6 +642,36 @@ class AppState extends ChangeNotifier {
     return active.firstOrNull ?? matching.firstOrNull;
   }
 
+  List<PosOrder> searchPreviousCustomers(String query, {int limit = 25}) {
+    final q = query.trim().toLowerCase();
+    final Map<String, PosOrder> deduped = {};
+    final ordered = [
+      ...orders.where((o) => !o.isCancelled),
+      ...orders.where((o) => o.isCancelled),
+    ];
+
+    for (final o in ordered) {
+      final phone = o.customerPhone.trim();
+      final name = o.customerName.trim();
+      final addr = o.customerAddress.trim();
+      if (phone.isEmpty && name.isEmpty && addr.isEmpty) continue;
+
+      if (q.isNotEmpty) {
+        final matches = phone.toLowerCase().contains(q) ||
+            name.toLowerCase().contains(q) ||
+            addr.toLowerCase().contains(q);
+        if (!matches) continue;
+      }
+
+      final key = phone.isNotEmpty
+          ? phone.toLowerCase()
+          : '${name.toLowerCase()}|${addr.toLowerCase()}';
+      deduped.putIfAbsent(key, () => o);
+      if (deduped.length >= limit) break;
+    }
+    return deduped.values.toList();
+  }
+
   Future<String> syncToCloud() async {
     final url = settings.cloudSyncUrl.trim();
     if (url.isEmpty) {

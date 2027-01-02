@@ -447,7 +447,7 @@ void main() {
   });
 
   testWidgets(
-      'Call Center organizes zones by branch, restores zone from phone lookup, and prevents zoneless submit',
+      'Call Center supports searching previous customers by name/phone and picking delivery zone after order entry',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     late AppState state;
@@ -467,7 +467,6 @@ void main() {
         permissions: UserPermissions.callCenterDefaults(),
       );
 
-      // Verify phone lookup prefers active order with zone
       await state.completePosOrder(
         items: [
           OrderLineItem(
@@ -491,12 +490,16 @@ void main() {
       );
     });
 
-    final found = state.lookupCustomerByPhone('01055554444');
-    expect(found, isNotNull);
-    expect(found!.deliveryZoneName, 'منطقة 2 - مدينة نصر');
-    expect(found.branchName, 'فرع مدينة نصر');
+    // Verify customer search by name AND partial phone number
+    final byName = state.searchPreviousCustomers('سارة');
+    expect(byName.length, 1);
+    expect(byName.first.customerPhone, '01055554444');
+    expect(byName.first.deliveryZoneName, 'منطقة 2 - مدينة نصر');
 
-    // Render UserPosScreen as Call Center agent on a desktop-sized canvas
+    final byPhone = state.searchPreviousCustomers('010555');
+    expect(byPhone.length, 1);
+    expect(byPhone.first.customerName, 'سارة علي');
+
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -516,12 +519,20 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Initially displays unselected zone prompt & divided zone picker button
-    expect(find.text('تقسيم المناطق'), findsOneWidget);
-    expect(find.textContaining('لم يتم تحديد المنطقة'), findsOneWidget);
+    // Compact bar shows customer search without pre-order zone clutter
+    expect(find.text('بحث عميل سابق'), findsOneWidget);
+    expect(find.textContaining('تُحدد المنطقة بعد ضرب الأوردر'), findsOneWidget);
 
-    // Open grouped zone picker dialog
-    await tester.tap(find.text('تقسيم المناطق'));
+    // 1. Punch an order item first
+    await tester.tap(find.text(state.menuItems.first.name).first);
+    await tester.pumpAndSettle();
+
+    // 2. Open Send to Kitchen AFTER punching order -> pick Zone post-order
+    await tester.tap(find.text('إرسال للتجهيز'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('إرسال طلب التوصيل للتجهيز والفرع'), findsOneWidget);
+    await tester.tap(find.text('تقسيم'));
     await tester.pumpAndSettle();
 
     expect(find.text('تقسيم واختيار منطقة التوصيل'), findsOneWidget);
@@ -529,20 +540,33 @@ void main() {
     expect(find.text('فرع مدينة نصر'), findsWidgets);
     expect(find.text('خدمة خاصة (سعر يدوي)'), findsOneWidget);
 
-    // Pick Nasr City zone -> dialog closes cleanly & updates status + branch + fee
     final nasrChip = find.text('منطقة 2 - مدينة نصر • 25 ج.م');
     await tester.ensureVisible(nasrChip);
     await tester.tap(nasrChip);
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('منطقة 2 - مدينة نصر  ←  فرع مدينة نصر  (25 ج.م)'),
-      findsOneWidget,
-    );
+    // Close Send dialog and verify previous customer search by Name works too
+    await tester.tap(find.text('إلغاء'));
+    await tester.pumpAndSettle();
 
-    // Also verify compact phone portrait viewport (390x844) renders with zero overflow
+    await tester.tap(find.text('بحث عميل سابق'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('بحث عميل سابق (بالاسم أو رقم الهاتف)'), findsOneWidget);
+    await tester.enterText(
+      find.byType(TextField).last,
+      'سارة',
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.textContaining('سارة علي'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('سارة علي • 01055554444'), findsOneWidget);
+
+    // Verify compact phone portrait viewport (390x844) renders with zero overflow
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
-    expect(find.text('تقسيم المناطق'), findsOneWidget);
+    expect(find.text('بحث عميل سابق'), findsOneWidget);
   });
 }

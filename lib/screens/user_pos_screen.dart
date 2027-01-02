@@ -118,37 +118,187 @@ class _UserPosScreenState extends State<UserPosScreen> {
     }
   }
 
+  void _applyCustomerRecord(PosOrder prev, {bool overwrite = true}) {
+    if (overwrite || _custPhoneCtrl.text.trim().isEmpty) {
+      if (prev.customerPhone.trim().isNotEmpty) {
+        _custPhoneCtrl.text = prev.customerPhone.trim();
+      }
+    }
+    if (overwrite || _custNameCtrl.text.trim().isEmpty) {
+      if (prev.customerName.trim().isNotEmpty) {
+        _custNameCtrl.text = prev.customerName.trim();
+      }
+    }
+    if (overwrite || _custAddrCtrl.text.trim().isEmpty) {
+      if (prev.customerAddress.trim().isNotEmpty) {
+        _custAddrCtrl.text = prev.customerAddress.trim();
+      }
+    }
+    if ((overwrite || _selectedZone == null) &&
+        prev.deliveryZoneName.isNotEmpty) {
+      final matchedZone = widget.state.settings.deliveryZones
+          .where((z) => z.name == prev.deliveryZoneName)
+          .firstOrNull;
+      if (matchedZone != null) {
+        _selectDeliveryZone(
+          matchedZone,
+          customFeeOverride: matchedZone.isCustom ? prev.deliveryFee : null,
+        );
+      }
+    }
+    if (prev.branchName.isNotEmpty &&
+        widget.state.settings.branches.contains(prev.branchName)) {
+      _selectedBranch = prev.branchName;
+    }
+  }
+
   void _applyCustomerMatchFromPhone(String phoneVal,
       {VoidCallback? sheetSetState}) {
     final prev = widget.state.lookupCustomerByPhone(phoneVal);
     if (prev == null) return;
-    void apply() {
-      if (_custNameCtrl.text.trim().isEmpty && prev.customerName.isNotEmpty) {
-        _custNameCtrl.text = prev.customerName;
-      }
-      if (_custAddrCtrl.text.trim().isEmpty &&
-          prev.customerAddress.isNotEmpty) {
-        _custAddrCtrl.text = prev.customerAddress;
-      }
-      if (_selectedZone == null && prev.deliveryZoneName.isNotEmpty) {
-        final matchedZone = widget.state.settings.deliveryZones
-            .where((z) => z.name == prev.deliveryZoneName)
-            .firstOrNull;
-        if (matchedZone != null) {
-          _selectDeliveryZone(
-            matchedZone,
-            customFeeOverride: matchedZone.isCustom ? prev.deliveryFee : null,
-          );
-        }
-      }
-      if (prev.branchName.isNotEmpty &&
-          widget.state.settings.branches.contains(prev.branchName)) {
-        _selectedBranch = prev.branchName;
-      }
-    }
-
-    setState(apply);
+    setState(() => _applyCustomerRecord(prev, overwrite: false));
     if (sheetSetState != null) sheetSetState();
+  }
+
+  Future<void> _openCustomerSearchDialog({
+    VoidCallback? onSelected,
+    String initialQuery = '',
+  }) async {
+    final isAr = widget.state.isAr;
+    final c = widget.state.settings.currencySymbol;
+    final searchCtrl = TextEditingController(text: initialQuery);
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setS) {
+          final results =
+              widget.state.searchPreviousCustomers(searchCtrl.text);
+          return AlertDialog(
+            title: Row(
+              children: [
+                const Icon(Icons.person_search, color: Color(0xFF1565C0)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    isAr
+                        ? 'بحث عميل سابق (بالاسم أو رقم الهاتف)'
+                        : 'Search Previous Customer',
+                    style: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: 500,
+              height: 390,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: searchCtrl,
+                    autofocus: true,
+                    onChanged: (_) => setS(() {}),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      prefixIcon: const Icon(Icons.search),
+                      suffixIcon: searchCtrl.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 18),
+                              onPressed: () {
+                                searchCtrl.clear();
+                                setS(() {});
+                              },
+                            )
+                          : null,
+                      hintText: isAr
+                          ? 'اكتب اسم العميل أو رقم الهاتف أو العنوان...'
+                          : 'Name, phone number, or address...',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: results.isEmpty
+                        ? Center(
+                            child: Text(
+                              isAr
+                                  ? 'لا يوجد عملاء سابقون مطابقون لهذا البحث'
+                                  : 'No matching previous customers',
+                              style: TextStyle(
+                                  fontSize: 12, color: Colors.grey.shade600),
+                            ),
+                          )
+                        : ListView.separated(
+                            itemCount: results.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 6),
+                            itemBuilder: (ctx, idx) {
+                              final o = results[idx];
+                              return Card(
+                                margin: EdgeInsets.zero,
+                                elevation: 1,
+                                child: ListTile(
+                                  dense: true,
+                                  leading: CircleAvatar(
+                                    backgroundColor: const Color(0xFFE3F2FD),
+                                    child: const Icon(Icons.person,
+                                        color: Color(0xFF1565C0), size: 18),
+                                  ),
+                                  title: Text(
+                                    '${o.customerName.isEmpty ? (isAr ? 'عميل بدون اسم' : 'Unnamed') : o.customerName}  •  ${o.customerPhone}',
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13),
+                                  ),
+                                  subtitle: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      if (o.customerAddress.isNotEmpty)
+                                        Text(
+                                          o.customerAddress,
+                                          style: const TextStyle(fontSize: 11),
+                                        ),
+                                      if (o.deliveryZoneName.isNotEmpty ||
+                                          o.branchName.isNotEmpty)
+                                        Text(
+                                          '📍 ${o.deliveryZoneName}${o.branchName.isNotEmpty ? ' • ${o.branchName}' : ''} (${o.deliveryFee.toStringAsFixed(0)} $c)',
+                                          style: TextStyle(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.teal.shade800),
+                                        ),
+                                    ],
+                                  ),
+                                  trailing: const Icon(
+                                      Icons.check_circle_outline,
+                                      color: AppTheme.profitGreen),
+                                  onTap: () {
+                                    setState(() {
+                                      _applyCustomerRecord(o, overwrite: true);
+                                      _callCenterExpanded = true;
+                                    });
+                                    onSelected?.call();
+                                    Navigator.pop(ctx);
+                                  },
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(isAr ? 'إغلاق' : 'Close'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   void _resetOrderForm({bool clearCustomer = true}) {
@@ -168,7 +318,10 @@ class _UserPosScreenState extends State<UserPosScreen> {
     }
   }
 
-  Future<bool> _openZonePickerDialog({bool confirmContinue = false}) async {
+  Future<bool> _openZonePickerDialog({
+    bool confirmContinue = false,
+    bool showCustomerQuickBar = false,
+  }) async {
     final isAr = widget.state.isAr;
     final c = widget.state.settings.currencySymbol;
     final zones = widget.state.settings.deliveryZones;
@@ -228,6 +381,52 @@ class _UserPosScreenState extends State<UserPosScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (showCustomerQuickBar) ...[
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        margin: const EdgeInsets.only(bottom: 10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEAF4FD),
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: Colors.blue.shade200),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                _custPhoneCtrl.text.trim().isNotEmpty ||
+                                        _custNameCtrl.text.trim().isNotEmpty
+                                    ? '${_custNameCtrl.text.trim()} • ${_custPhoneCtrl.text.trim()}\n${_custAddrCtrl.text.trim()}'
+                                    : (isAr
+                                        ? 'لم يتم تحديد عميل بعد (اختياري)'
+                                        : 'No customer selected yet'),
+                                style: const TextStyle(
+                                    fontSize: 11, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                            TextButton.icon(
+                              icon: const Icon(Icons.person_search, size: 16),
+                              label: Text(
+                                  isAr ? 'بحث عميل سابق' : 'Find Customer',
+                                  style: const TextStyle(fontSize: 11)),
+                              onPressed: () => _openCustomerSearchDialog(
+                                onSelected: () {
+                                  setD(() {
+                                    pickedZone = _selectedZone;
+                                    pickedBranch = _selectedBranch ?? pickedBranch;
+                                    if (pickedZone != null) {
+                                      customFeeCtrl.text = pickedZone!.isCustom
+                                          ? _delivFeeCtrl.text
+                                          : pickedZone!.fee.toStringAsFixed(0);
+                                    }
+                                  });
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     TextField(
                       onChanged: (v) => setD(() => search = v),
                       decoration: InputDecoration(
@@ -759,16 +958,45 @@ class _UserPosScreenState extends State<UserPosScreen> {
                       ),
                     ],
                     const SizedBox(height: 10),
-                    Text(
-                      isAr
-                          ? '2. بيانات العميل والمندوب والملاحظات'
-                          : '2. Customer, Driver & Notes',
-                      style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1565C0)),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          isAr
+                              ? '2. بيانات العميل والمندوب'
+                              : '2. Customer & Driver',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1565C0)),
+                        ),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          icon: const Icon(Icons.person_search, size: 16),
+                          label: Text(
+                            isAr ? 'بحث عميل سابق' : 'Find Customer',
+                            style: const TextStyle(
+                                fontSize: 11, fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: () => _openCustomerSearchDialog(
+                            initialQuery: _custPhoneCtrl.text.isNotEmpty
+                                ? _custPhoneCtrl.text
+                                : _custNameCtrl.text,
+                            onSelected: () => setS(() {
+                              zoneError = null;
+                              if (_selectedBranch != null &&
+                                  branches.contains(_selectedBranch)) {
+                                chosenBranch = _selectedBranch!;
+                              }
+                            }),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         Expanded(
@@ -1635,14 +1863,39 @@ class _UserPosScreenState extends State<UserPosScreen> {
 
                   if (_channel == SalesChannel.delivery ||
                       _channel == SalesChannel.callCenter) ...[
-                    Text(
-                      isAr ? '1. بيانات العميل' : '1. Customer Details',
-                      style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF1565C0)),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          isAr ? '1. بيانات العميل' : '1. Customer Details',
+                          style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF1565C0)),
+                        ),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
+                          icon: const Icon(Icons.person_search, size: 16),
+                          label: Text(
+                            isAr
+                                ? 'بحث عميل سابق (اسم/هاتف)'
+                                : 'Find Customer',
+                            style: const TextStyle(
+                                fontSize: 11, fontWeight: FontWeight.bold),
+                          ),
+                          onPressed: () => _openCustomerSearchDialog(
+                            initialQuery: _custPhoneCtrl.text.isNotEmpty
+                                ? _custPhoneCtrl.text
+                                : _custNameCtrl.text,
+                            onSelected: () => setS(syncPaidWithTotal),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         Expanded(
@@ -1687,34 +1940,14 @@ class _UserPosScreenState extends State<UserPosScreen> {
                     const SizedBox(height: 10),
                     Text(
                       isAr
-                          ? '2. المنطقة والفرع والمندوب (إلزامي)'
-                          : '2. Zone, Branch & Driver (Required)',
+                          ? '2. اختيار منطقة التوصيل والفرع (بعد ضرب الأوردر)'
+                          : '2. Select Delivery Zone & Branch',
                       style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF1565C0)),
                     ),
                     const SizedBox(height: 6),
-                    if (_selectedZone == null)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: Colors.red.shade50,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.red.shade300),
-                        ),
-                        child: Text(
-                          isAr
-                              ? '⚠️ يجب تحديد منطقة التوصيل لتوجيه الطلب للفرع وحساب الخدمة'
-                              : '⚠️ Delivery Zone is required',
-                          style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.red.shade800),
-                        ),
-                      ),
                     Row(
                       children: [
                         Expanded(
@@ -1755,9 +1988,14 @@ class _UserPosScreenState extends State<UserPosScreen> {
                           ),
                         ),
                         const SizedBox(width: 6),
-                        OutlinedButton.icon(
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF1565C0),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                          ),
                           icon: const Icon(Icons.map_outlined, size: 16),
-                          label: Text(isAr ? 'تقسيم' : 'Grid',
+                          label: Text(isAr ? 'تقسيم المناطق' : 'Grid',
                               style: const TextStyle(fontSize: 11)),
                           onPressed: () async {
                             final ok = await _openZonePickerDialog();
@@ -2891,501 +3129,247 @@ class _UserPosScreenState extends State<UserPosScreen> {
           )
         else if (_channel == SalesChannel.callCenter ||
             _channel == SalesChannel.delivery)
-          Builder(
-            builder: (context) {
-              final zones = widget.state.settings.deliveryZones;
-              final branches = widget.state.settings.branches;
-              final activeDrivers = widget.state.settings.deliveryDrivers
-                  .where((d) => d.isActive)
-                  .toList();
-              final missingZone = _selectedZone == null;
-
-              return Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFFEAF4FD),
-                  border: Border(
-                    bottom: BorderSide(
-                      color: missingZone
-                          ? Colors.deepOrange.shade300
-                          : Colors.teal.shade300,
-                      width: 1.5,
-                    ),
-                  ),
+          Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFFEAF4FD),
+              border: Border(
+                bottom: BorderSide(
+                  color: _selectedZone != null
+                      ? Colors.teal.shade300
+                      : const Color(0xFF90CAF9),
+                  width: 1.5,
                 ),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+              ),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // 0. Compact Header Bar: Customer Status + Search Previous Customer + Collapse Toggle
+                Row(
                   children: [
-                    // 0. Header Bar: Zone Status + Branch Picker Button + Collapse Toggle
-                    Row(
-                      children: [
-                        Icon(
-                          _channel == SalesChannel.callCenter
-                              ? Icons.headset_mic
-                              : Icons.delivery_dining,
-                          size: 16,
-                          color: const Color(0xFF1565C0),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => _openZonePickerDialog(),
+                    Icon(
+                      _channel == SalesChannel.callCenter
+                          ? Icons.headset_mic
+                          : Icons.delivery_dining,
+                      size: 16,
+                      color: const Color(0xFF1565C0),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => _openCustomerSearchDialog(),
+                        borderRadius: BorderRadius.circular(6),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(6),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: missingZone
-                                    ? Colors.orange.shade50
-                                    : Colors.teal.shade50,
-                                borderRadius: BorderRadius.circular(6),
-                                border: Border.all(
-                                  color: missingZone
-                                      ? Colors.deepOrange.shade400
-                                      : Colors.teal.shade400,
+                            border: Border.all(color: Colors.blue.shade200),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 3,
+                                child: Text(
+                                  _custPhoneCtrl.text.trim().isNotEmpty ||
+                                          _custNameCtrl.text.trim().isNotEmpty
+                                      ? '${_custNameCtrl.text.trim().isEmpty ? (isAr ? 'عميل' : 'Customer') : _custNameCtrl.text.trim()} • ${_custPhoneCtrl.text.trim()}${_selectedZone != null ? ' (${_selectedZone!.name})' : ''}'
+                                      : (isAr
+                                          ? 'بيانات العميل (تُحدد المنطقة بعد ضرب الأوردر)'
+                                          : 'Customer info (Zone selected after items)'),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF0D47A1),
+                                  ),
                                 ),
                               ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    missingZone
-                                        ? Icons.warning_amber_rounded
-                                        : Icons.location_on,
-                                    size: 14,
-                                    color: missingZone
-                                        ? Colors.deepOrange.shade700
-                                        : Colors.teal.shade800,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Expanded(
+                              if (_selectedZone != null) ...[
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  flex: 2,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 5, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: Colors.teal.shade50,
+                                      borderRadius: BorderRadius.circular(4),
+                                      border: Border.all(
+                                          color: Colors.teal.shade300),
+                                    ),
                                     child: Text(
-                                      missingZone
-                                          ? (isAr
-                                              ? 'لم يتم تحديد المنطقة — اضغط لاختيار المنطقة والفرع'
-                                              : 'No zone selected — tap to pick')
-                                          : '${_selectedZone!.name}  ←  ${_selectedBranch ?? ''}  (${_delivFeeCtrl.text.isEmpty ? '0' : _delivFeeCtrl.text} $c)',
+                                      '${_selectedBranch ?? ''} • ${_delivFeeCtrl.text.isEmpty ? '0' : _delivFeeCtrl.text}$c',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 11,
+                                        fontSize: 9.5,
                                         fontWeight: FontWeight.bold,
-                                        color: missingZone
-                                            ? Colors.deepOrange.shade900
-                                            : Colors.teal.shade900,
+                                        color: Colors.teal.shade900,
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
-                            ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 6),
-                        SizedBox(
-                          height: 28,
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF1565C0),
-                              foregroundColor: Colors.white,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 8),
-                            ),
-                            icon: const Icon(Icons.map_outlined, size: 14),
-                            label: Text(
-                              isAr ? 'تقسيم المناطق' : 'Zones',
-                              style: const TextStyle(
-                                  fontSize: 10.5, fontWeight: FontWeight.bold),
-                            ),
-                            onPressed: () => _openZonePickerDialog(),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        InkWell(
-                          onTap: () => setState(() =>
-                              _callCenterExpanded = !_callCenterExpanded),
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(color: Colors.black12),
-                            ),
-                            child: Icon(
-                              _callCenterExpanded
-                                  ? Icons.keyboard_arrow_up
-                                  : Icons.keyboard_arrow_down,
-                              size: 18,
-                              color: const Color(0xFF1565C0),
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                    if (_callCenterExpanded) ...[
-                      const SizedBox(height: 5),
-                      // Section 1: Customer Data (Responsive)
-                      LayoutBuilder(
-                        builder: (ctx, box) {
-                          final phoneField = SizedBox(
-                            height: 32,
-                            child: TextField(
-                              controller: _custPhoneCtrl,
-                              style: const TextStyle(fontSize: 11),
-                              keyboardType: TextInputType.phone,
-                              onChanged: (v) =>
-                                  _applyCustomerMatchFromPhone(v),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                filled: true,
-                                fillColor: Colors.white,
-                                prefixIcon: const Icon(Icons.phone, size: 14),
-                                hintText: isAr
-                                    ? 'هاتف العميل (بحث)'
-                                    : 'Phone (Auto)',
-                                hintStyle: const TextStyle(fontSize: 10),
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 4),
-                              ),
-                            ),
-                          );
-                          final nameField = SizedBox(
-                            height: 32,
-                            child: TextField(
-                              controller: _custNameCtrl,
-                              style: const TextStyle(fontSize: 11),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                filled: true,
-                                fillColor: Colors.white,
-                                prefixIcon: const Icon(Icons.person_outline,
-                                    size: 14),
-                                hintText: isAr ? 'اسم العميل' : 'Customer',
-                                hintStyle: const TextStyle(fontSize: 10),
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 4),
-                              ),
-                            ),
-                          );
-                          final addrField = SizedBox(
-                            height: 32,
-                            child: TextField(
-                              controller: _custAddrCtrl,
-                              style: const TextStyle(fontSize: 11),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                filled: true,
-                                fillColor: Colors.white,
-                                prefixIcon: const Icon(
-                                    Icons.home_work_outlined,
-                                    size: 14),
-                                hintText:
-                                    isAr ? 'العنوان بالتفصيل' : 'Address',
-                                hintStyle: const TextStyle(fontSize: 10),
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 4),
-                              ),
-                            ),
-                          );
-
-                          if (box.maxWidth >= 680) {
-                            return Row(
-                              children: [
-                                Expanded(flex: 2, child: phoneField),
-                                const SizedBox(width: 4),
-                                Expanded(flex: 2, child: nameField),
-                                const SizedBox(width: 4),
-                                Expanded(flex: 3, child: addrField),
-                              ],
-                            );
-                          }
-                          return Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(child: phoneField),
-                                  const SizedBox(width: 4),
-                                  Expanded(child: nameField),
-                                ],
-                              ),
-                              const SizedBox(height: 4),
-                              addrField,
-                            ],
-                          );
-                        },
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      height: 28,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF1565C0),
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                        ),
+                        icon: const Icon(Icons.person_search, size: 14),
+                        label: Text(
+                          isAr ? 'بحث عميل سابق' : 'Find Customer',
+                          style: const TextStyle(
+                              fontSize: 10.5, fontWeight: FontWeight.bold),
+                        ),
+                        onPressed: () => _openCustomerSearchDialog(),
                       ),
-                      const SizedBox(height: 5),
-                      // Section 2: Zone Dropdown + Fee + Branch Routing + Driver
-                      LayoutBuilder(
-                        builder: (ctx, box) {
-                          final zoneDropdown = SizedBox(
-                            height: 34,
-                            child: DropdownButtonFormField<String>(
-                              key: ValueKey('top_zone_${_selectedZone?.id}'),
-                              initialValue: zones
-                                      .any((z) => z.id == _selectedZone?.id)
-                                  ? _selectedZone!.id
-                                  : null,
-                              isExpanded: true,
-                              isDense: true,
-                              style: const TextStyle(
-                                  fontSize: 10.5,
-                                  color: Colors.black87,
-                                  fontWeight: FontWeight.bold),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                filled: true,
-                                fillColor: missingZone
-                                    ? Colors.orange.shade50
-                                    : Colors.white,
-                                enabledBorder: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(6),
-                                  borderSide: BorderSide(
-                                    color: missingZone
-                                        ? Colors.deepOrange.shade400
-                                        : Colors.teal.shade400,
-                                  ),
-                                ),
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 4),
-                                hintText: isAr
-                                    ? 'اختر منطقة التوصيل *'
-                                    : 'Select Zone *',
-                                hintStyle: TextStyle(
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.deepOrange.shade800,
-                                ),
-                              ),
-                              items: zones
-                                  .map((z) => DropdownMenuItem<String>(
-                                        value: z.id,
-                                        child: Text(
-                                          z.isCustom
-                                              ? '${z.name} (${isAr ? 'يدوي' : 'Manual'})'
-                                              : '${z.name} (${z.fee.toStringAsFixed(0)} $c)${z.branchName.isNotEmpty ? ' • ${z.branchName}' : ''}',
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
-                                      ))
-                                  .toList(),
-                              onChanged: (zoneId) {
-                                if (zoneId == null) return;
-                                final picked = zones
-                                    .where((z) => z.id == zoneId)
-                                    .firstOrNull;
-                                if (picked != null) {
-                                  setState(() => _selectDeliveryZone(picked));
-                                }
-                              },
-                            ),
-                          );
-
-                          final feeField = SizedBox(
-                            height: 34,
-                            child: TextField(
-                              controller: _delivFeeCtrl,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: _selectedZone?.isCustom == true
-                                    ? Colors.deepOrange.shade900
-                                    : Colors.black87,
-                              ),
-                              keyboardType: TextInputType.number,
-                              onChanged: (_) => setState(() {}),
-                              decoration: InputDecoration(
-                                isDense: true,
-                                filled: true,
-                                fillColor: _selectedZone?.isCustom == true
-                                    ? Colors.amber.shade50
-                                    : Colors.white,
-                                prefixText: isAr ? 'خدمة: ' : 'Fee: ',
-                                prefixStyle: const TextStyle(
-                                    fontSize: 10, color: Colors.black54),
-                                hintText: isAr ? '0' : 'Fee',
-                                contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 4),
-                              ),
-                            ),
-                          );
-
-                          final branchDropdown = branches.isEmpty
-                              ? const SizedBox.shrink()
-                              : SizedBox(
-                                  height: 34,
-                                  child: DropdownButtonFormField<String>(
-                                    key: ValueKey(
-                                        'top_branch_$_selectedBranch'),
-                                    initialValue:
-                                        branches.contains(_selectedBranch)
-                                            ? _selectedBranch
-                                            : branches.first,
-                                    isExpanded: true,
-                                    isDense: true,
-                                    style: const TextStyle(
-                                        fontSize: 10.5, color: Colors.black87),
-                                    decoration: const InputDecoration(
-                                      isDense: true,
-                                      filled: true,
-                                      fillColor: Colors.white,
-                                      contentPadding: EdgeInsets.symmetric(
-                                          horizontal: 6, vertical: 4),
-                                    ),
-                                    items: branches
-                                        .map((b) => DropdownMenuItem(
-                                            value: b,
-                                            child: Text(b,
-                                                overflow:
-                                                    TextOverflow.ellipsis)))
-                                        .toList(),
-                                    onChanged: (v) =>
-                                        setState(() => _selectedBranch = v),
-                                  ),
-                                );
-
-                          final driverDropdown = activeDrivers.isEmpty
-                              ? const SizedBox.shrink()
-                              : SizedBox(
-                                  height: 34,
-                                  child: DropdownButtonFormField<String?>(
-                                    key: ValueKey(
-                                        'top_drv_${_selectedDriver?.id}'),
-                                    initialValue: activeDrivers.any((d) =>
-                                            d.id == _selectedDriver?.id)
-                                        ? _selectedDriver!.id
-                                        : null,
-                                    isExpanded: true,
-                                    isDense: true,
-                                    style: const TextStyle(
-                                        fontSize: 10.5, color: Colors.black87),
-                                    decoration: InputDecoration(
-                                      isDense: true,
-                                      filled: true,
-                                      fillColor: Colors.white,
-                                      hintText: isAr
-                                          ? 'المندوب (دسبتشر)'
-                                          : 'Driver',
-                                      hintStyle: const TextStyle(fontSize: 10),
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                              horizontal: 6, vertical: 4),
-                                    ),
-                                    items: [
-                                      DropdownMenuItem<String?>(
-                                        value: null,
-                                        child: Text(
-                                            isAr
-                                                ? 'يُحدد بالدسبتشر'
-                                                : 'Via Dispatcher',
-                                            overflow: TextOverflow.ellipsis),
-                                      ),
-                                      ...activeDrivers.map((d) =>
-                                          DropdownMenuItem<String?>(
-                                            value: d.id,
-                                            child: Text(d.name,
-                                                overflow:
-                                                    TextOverflow.ellipsis),
-                                          )),
-                                    ],
-                                    onChanged: (dId) {
-                                      setState(() {
-                                        _selectedDriver = dId == null
-                                            ? null
-                                            : activeDrivers
-                                                .where((d) => d.id == dId)
-                                                .firstOrNull;
-                                        _driverCtrl.text =
-                                            _selectedDriver?.name ?? '';
-                                      });
-                                    },
-                                  ),
-                                );
-
-                          if (box.maxWidth >= 680) {
-                            return Row(
-                              children: [
-                                Expanded(flex: 3, child: zoneDropdown),
-                                const SizedBox(width: 4),
-                                Expanded(flex: 2, child: feeField),
-                                if (branches.isNotEmpty) ...[
-                                  const SizedBox(width: 4),
-                                  Expanded(flex: 2, child: branchDropdown),
-                                ],
-                                if (activeDrivers.isNotEmpty) ...[
-                                  const SizedBox(width: 4),
-                                  Expanded(flex: 2, child: driverDropdown),
-                                ],
-                              ],
-                            );
-                          }
-                          return Column(
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(flex: 3, child: zoneDropdown),
-                                  const SizedBox(width: 4),
-                                  Expanded(flex: 2, child: feeField),
-                                ],
-                              ),
-                              if (branches.isNotEmpty ||
-                                  activeDrivers.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    if (branches.isNotEmpty)
-                                      Expanded(child: branchDropdown),
-                                    if (branches.isNotEmpty &&
-                                        activeDrivers.isNotEmpty)
-                                      const SizedBox(width: 4),
-                                    if (activeDrivers.isNotEmpty)
-                                      Expanded(child: driverDropdown),
-                                  ],
-                                ),
-                              ],
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 4),
-                      // Section 3: Quick Touch Chips strip for all delivery zones
-                      SizedBox(
-                        height: 30,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          children: zones.map((z) {
-                            final isSel = _selectedZone?.id == z.id;
-                            return Padding(
-                              padding: const EdgeInsetsDirectional.only(end: 4),
-                              child: ChoiceChip(
-                                visualDensity: VisualDensity.compact,
-                                label: Text(
-                                  z.isCustom
-                                      ? z.name
-                                      : '${z.name} (${z.fee.toStringAsFixed(0)}$c)',
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: isSel
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
-                                  ),
-                                ),
-                                selected: isSel,
-                                selectedColor: z.isCustom
-                                    ? Colors.amber.shade200
-                                    : Colors.teal.shade100,
-                                onSelected: (_) =>
-                                    setState(() => _selectDeliveryZone(z)),
-                              ),
-                            );
-                          }).toList(),
+                    ),
+                    const SizedBox(width: 4),
+                    InkWell(
+                      onTap: () => setState(
+                          () => _callCenterExpanded = !_callCenterExpanded),
+                      child: Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: Colors.black12),
+                        ),
+                        child: Icon(
+                          _callCenterExpanded
+                              ? Icons.keyboard_arrow_up
+                              : Icons.keyboard_arrow_down,
+                          size: 18,
+                          color: const Color(0xFF1565C0),
                         ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
-              );
-            },
+                if (_callCenterExpanded) ...[
+                  const SizedBox(height: 5),
+                  LayoutBuilder(
+                    builder: (ctx, box) {
+                      final phoneField = SizedBox(
+                        height: 32,
+                        child: TextField(
+                          controller: _custPhoneCtrl,
+                          style: const TextStyle(fontSize: 11),
+                          keyboardType: TextInputType.phone,
+                          onChanged: (v) => _applyCustomerMatchFromPhone(v),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            prefixIcon: const Icon(Icons.phone, size: 14),
+                            suffixIcon: IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: const Icon(Icons.search,
+                                  size: 15, color: Color(0xFF1565C0)),
+                              tooltip:
+                                  isAr ? 'بحث برقم الهاتف' : 'Search Phone',
+                              onPressed: () => _openCustomerSearchDialog(
+                                  initialQuery: _custPhoneCtrl.text),
+                            ),
+                            hintText: isAr
+                                ? 'هاتف العميل (بحث تلقائي)'
+                                : 'Phone (Auto)',
+                            hintStyle: const TextStyle(fontSize: 10),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 4),
+                          ),
+                        ),
+                      );
+                      final nameField = SizedBox(
+                        height: 32,
+                        child: TextField(
+                          controller: _custNameCtrl,
+                          style: const TextStyle(fontSize: 11),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            prefixIcon:
+                                const Icon(Icons.person_outline, size: 14),
+                            suffixIcon: IconButton(
+                              padding: EdgeInsets.zero,
+                              constraints: const BoxConstraints(),
+                              icon: const Icon(Icons.search,
+                                  size: 15, color: Color(0xFF1565C0)),
+                              tooltip: isAr ? 'بحث بالاسم' : 'Search Name',
+                              onPressed: () => _openCustomerSearchDialog(
+                                  initialQuery: _custNameCtrl.text),
+                            ),
+                            hintText: isAr ? 'اسم العميل' : 'Customer Name',
+                            hintStyle: const TextStyle(fontSize: 10),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 4),
+                          ),
+                        ),
+                      );
+                      final addrField = SizedBox(
+                        height: 32,
+                        child: TextField(
+                          controller: _custAddrCtrl,
+                          style: const TextStyle(fontSize: 11),
+                          decoration: InputDecoration(
+                            isDense: true,
+                            filled: true,
+                            fillColor: Colors.white,
+                            prefixIcon: const Icon(Icons.home_work_outlined,
+                                size: 14),
+                            hintText: isAr ? 'العنوان بالتفصيل' : 'Address',
+                            hintStyle: const TextStyle(fontSize: 10),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 4),
+                          ),
+                        ),
+                      );
+
+                      if (box.maxWidth >= 680) {
+                        return Row(
+                          children: [
+                            Expanded(flex: 2, child: phoneField),
+                            const SizedBox(width: 4),
+                            Expanded(flex: 2, child: nameField),
+                            const SizedBox(width: 4),
+                            Expanded(flex: 3, child: addrField),
+                          ],
+                        );
+                      }
+                      return Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: phoneField),
+                              const SizedBox(width: 4),
+                              Expanded(child: nameField),
+                            ],
+                          ),
+                          const SizedBox(height: 4),
+                          addrField,
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
           ),
 
         // 5. Main 3-Column Touch POS Workspace (Adaptive for Tablet/PC & Phone)
@@ -3717,10 +3701,10 @@ class _UserPosScreenState extends State<UserPosScreen> {
                                     ? _cartLines.last.key
                                     : null)) ==
                             entry.key;
-                        return Container(
+                        return Material(
                           color: isSel
                               ? Colors.amber.withValues(alpha: 0.16)
-                              : null,
+                              : Colors.transparent,
                           child: ListTile(
                             dense: true,
                             visualDensity: VisualDensity.compact,
@@ -4160,15 +4144,12 @@ class _UserPosScreenState extends State<UserPosScreen> {
   Future<void> _instantCashCheckout() async {
     if (_cartLines.isEmpty) return;
     final isAr = widget.state.isAr;
-    if (_requiresZone && _selectedZone == null) {
-      final ok = await _openZonePickerDialog(confirmContinue: true);
+    if (_requiresZone) {
+      final ok = await _openZonePickerDialog(
+        confirmContinue: true,
+        showCustomerQuickBar: true,
+      );
       if (!ok || _selectedZone == null) return;
-    }
-    if (_requiresZone &&
-        _selectedZone?.isCustom == true &&
-        double.tryParse(_delivFeeCtrl.text.trim()) == null) {
-      final ok = await _openZonePickerDialog(confirmContinue: true);
-      if (!ok) return;
     }
 
     final lines = _buildCartLineItems();
