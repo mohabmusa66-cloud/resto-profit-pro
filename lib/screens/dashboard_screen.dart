@@ -25,7 +25,11 @@ class DashboardScreen extends StatelessWidget {
         .where((i) => i.stockQuantity <= i.minStockAlert)
         .toList();
 
-    return ListView(
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1180),
+        child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         // Elegant Restaurant Name Above Logo Banner
@@ -147,12 +151,13 @@ class DashboardScreen extends StatelessWidget {
 
         // 4 Key Restaurant KPIs
         GridView.count(
-          crossAxisCount: 2,
+          crossAxisCount: MediaQuery.sizeOf(context).width >= 900 ? 4 : 2,
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 10,
           crossAxisSpacing: 10,
-          childAspectRatio: 1.55,
+          childAspectRatio:
+              MediaQuery.sizeOf(context).width >= 900 ? 1.85 : 1.55,
           children: [
             _KpiCard(
               title: isAr ? 'تكلفة الطعام (COGS)' : 'Food Cost %',
@@ -302,7 +307,9 @@ class DashboardScreen extends StatelessWidget {
             ),
           ),
         ],
-      ],
+          ],
+        ),
+      ),
     );
   }
 }

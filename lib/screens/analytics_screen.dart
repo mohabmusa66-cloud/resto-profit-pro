@@ -38,7 +38,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
         simSales - simCogs - simLabor - pnl.totalOpex - pnl.totalOtherExpenses;
     final profitDelta = simNetProfit - pnl.netProfit;
 
-    return ListView(
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1180),
+        child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         // 1. Break-Even Card
@@ -289,7 +293,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen> {
                 ),
               ),
             )),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }

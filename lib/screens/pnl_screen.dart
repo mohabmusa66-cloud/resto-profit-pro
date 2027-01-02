@@ -104,7 +104,11 @@ class PnLScreen extends StatelessWidget {
     final c = state.settings.currencySymbol;
     final pnl = state.currentPnL;
 
-    return ListView(
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 1180),
+        child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Row(
@@ -541,7 +545,9 @@ class PnLScreen extends StatelessWidget {
             ),
           ),
         ),
-      ],
+          ],
+        ),
+      ),
     );
   }
 }

@@ -144,13 +144,32 @@ bool Win32Window::Create(const std::wstring& title,
     return false;
   }
 
+  HMONITOR target_monitor =
+      MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO monitor_info = {};
+  monitor_info.cbSize = sizeof(monitor_info);
+  RECT window_rect = {};
+  if (GetMonitorInfo(target_monitor, &monitor_info) &&
+      GetWindowRect(window, &window_rect)) {
+    int win_w = window_rect.right - window_rect.left;
+    int win_h = window_rect.bottom - window_rect.top;
+    int work_w = monitor_info.rcWork.right - monitor_info.rcWork.left;
+    int work_h = monitor_info.rcWork.bottom - monitor_info.rcWork.top;
+    if (win_w > work_w) win_w = work_w;
+    if (win_h > work_h) win_h = work_h;
+    int pos_x = monitor_info.rcWork.left + (work_w - win_w) / 2;
+    int pos_y = monitor_info.rcWork.top + (work_h - win_h) / 2;
+    SetWindowPos(window, nullptr, pos_x, pos_y, win_w, win_h,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+
   UpdateTheme(window);
 
   return OnCreate();
 }
 
 bool Win32Window::Show() {
-  return ShowWindow(window_handle_, SW_SHOWNORMAL);
+  return ShowWindow(window_handle_, SW_SHOWMAXIMIZED);
 }
 
 // static
@@ -179,6 +198,20 @@ Win32Window::MessageHandler(HWND hwnd,
                             WPARAM const wparam,
                             LPARAM const lparam) noexcept {
   switch (message) {
+    case WM_GETMINMAXINFO: {
+      MINMAXINFO* min_max = reinterpret_cast<MINMAXINFO*>(lparam);
+      if (min_max != nullptr) {
+        HDC hdc = GetDC(hwnd);
+        int dpi = hdc ? GetDeviceCaps(hdc, LOGPIXELSX) : 96;
+        if (hdc) {
+          ReleaseDC(hwnd, hdc);
+        }
+        min_max->ptMinTrackSize.x = MulDiv(900, dpi, 96);
+        min_max->ptMinTrackSize.y = MulDiv(620, dpi, 96);
+      }
+      return 0;
+    }
+
     case WM_DESTROY:
       window_handle_ = nullptr;
       Destroy();

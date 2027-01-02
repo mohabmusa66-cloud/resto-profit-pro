@@ -218,14 +218,61 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ],
       ),
-      body: pages[_index],
-      bottomNavigationBar: navItems.length > 1
-          ? NavigationBar(
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              destinations: navItems,
-            )
-          : null,
+      body: Builder(
+        builder: (context) {
+          final width = MediaQuery.sizeOf(context).width;
+          if (width >= 900 && navItems.length > 1) {
+            final extended = width >= 1440;
+            final primary = Theme.of(context).colorScheme.primary;
+            return Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _index,
+                  onDestinationSelected: (i) => setState(() => _index = i),
+                  extended: extended,
+                  labelType: extended
+                      ? NavigationRailLabelType.none
+                      : NavigationRailLabelType.all,
+                  minWidth: 80,
+                  minExtendedWidth: 196,
+                  backgroundColor: Colors.white,
+                  indicatorColor: primary.withValues(alpha: 0.14),
+                  selectedIconTheme: IconThemeData(color: primary),
+                  selectedLabelTextStyle: TextStyle(
+                    color: primary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
+                  unselectedLabelTextStyle: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  destinations: navItems
+                      .map(
+                        (d) => NavigationRailDestination(
+                          icon: d.icon,
+                          selectedIcon: d.selectedIcon ?? d.icon,
+                          label: Text(d.label),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const VerticalDivider(width: 1, thickness: 1),
+                Expanded(child: pages[_index]),
+              ],
+            );
+          }
+          return pages[_index];
+        },
+      ),
+      bottomNavigationBar:
+          navItems.length > 1 && MediaQuery.sizeOf(context).width < 900
+              ? NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: (i) => setState(() => _index = i),
+                  destinations: navItems,
+                )
+              : null,
     );
   }
 }

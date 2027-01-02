@@ -1,9 +1,23 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:resto_profit/models/app_models.dart';
+import 'package:resto_profit/screens/admin_orders_screen.dart';
+import 'package:resto_profit/screens/admin_settings_screen.dart';
+import 'package:resto_profit/screens/analytics_screen.dart';
+import 'package:resto_profit/screens/dashboard_screen.dart';
+import 'package:resto_profit/screens/dispatcher_screen.dart';
+import 'package:resto_profit/screens/fingerprint_device_screen.dart';
+import 'package:resto_profit/screens/home_shell.dart';
+import 'package:resto_profit/screens/hr_screen.dart';
+import 'package:resto_profit/screens/login_screen.dart';
+import 'package:resto_profit/screens/menu_recipes_screen.dart';
+import 'package:resto_profit/screens/operations_screen.dart';
+import 'package:resto_profit/screens/pnl_screen.dart';
+import 'package:resto_profit/screens/user_guide_screen.dart';
 import 'package:resto_profit/screens/user_pos_screen.dart';
 import 'package:resto_profit/services/branch_sync_service.dart';
 import 'package:resto_profit/services/pnl_engine.dart';
@@ -568,5 +582,166 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     await tester.pumpAndSettle();
     expect(find.text('بحث عميل سابق'), findsOneWidget);
+  });
+
+  testWidgets(
+      'Windows EXE / PC Desktop layout renders all roles and screens across 1280x720, 1366x768, and 1920x1080 with zero overflow',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    late AppState state;
+    await tester.runAsync(() async {
+      state = AppState();
+      await state.init();
+      await state.updateSettings(
+        state.settings.copyWith(enableOrderReceiver: false),
+      );
+      await BranchSyncService.stopServer();
+    });
+
+    final desktopSizes = <Size>[
+      const Size(1280, 720),
+      const Size(1366, 768),
+      const Size(1920, 1080),
+    ];
+
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    Widget wrapApp(Widget child) {
+      return MaterialApp(
+        debugShowCheckedModeBanner: false,
+        scrollBehavior: const MaterialScrollBehavior().copyWith(
+          dragDevices: const {
+            PointerDeviceKind.touch,
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.stylus,
+            PointerDeviceKind.trackpad,
+          },
+        ),
+        home: Directionality(
+          textDirection: TextDirection.rtl,
+          child: child,
+        ),
+      );
+    }
+
+    // 1. LoginScreen + Copyright dialog across PC viewports
+    for (final size in desktopSizes) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpWidget(wrapApp(LoginScreen(state: state)));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    // 2. Admin HomeShell + NavigationRail + all Admin tabs across PC viewports
+    state.currentUser = AppUser(
+      id: 'u_admin_pc',
+      username: 'admin_pc',
+      password: '123',
+      fullName: 'PC Admin',
+      role: UserRole.admin,
+      permissions: UserPermissions.adminDefaults(),
+    );
+
+    for (final size in desktopSizes) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      await tester.pumpWidget(wrapApp(HomeShell(state: state)));
+      await tester.pumpAndSettle();
+
+      // Wide desktop uses NavigationRail instead of bottom NavigationBar
+      final railFinder = find.byType(NavigationRail);
+      expect(railFinder, findsOneWidget);
+      expect(find.byType(NavigationBar), findsNothing);
+      final rail = tester.widget<NavigationRail>(railFinder);
+      expect(rail.extended, size.width >= 1440);
+      expect(tester.takeException(), isNull);
+
+      final destCount = rail.destinations.length;
+      expect(destCount, greaterThanOrEqualTo(4));
+      for (int i = 0; i < destCount; i++) {
+        final railButtons = find.descendant(
+          of: railFinder,
+          matching: find.byType(InkResponse),
+        );
+        if (i < railButtons.evaluate().length) {
+          await tester.tap(railButtons.at(i));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull);
+        }
+      }
+    }
+
+    // 3. Cashier & Call Center POS across PC viewports (including mouse drag scroll)
+    for (final role in [UserRole.cashier, UserRole.callCenter]) {
+      state.currentUser = AppUser(
+        id: 'u_${role.name}_pc',
+        username: '${role.name}_pc',
+        password: '123',
+        fullName: 'PC ${role.name}',
+        role: role,
+        permissions: role == UserRole.callCenter
+            ? UserPermissions.callCenterDefaults()
+            : UserPermissions.cashierDefaults(),
+      );
+      for (final size in desktopSizes) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        await tester.pumpWidget(wrapApp(HomeShell(state: state)));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    }
+
+    // Verify mouse drag scrolling works on POS horizontal strips
+    tester.view.physicalSize = const Size(1280, 720);
+    await tester.pumpWidget(wrapApp(Scaffold(body: UserPosScreen(state: state))));
+    await tester.pumpAndSettle();
+    final catFinder = find.byType(ListView).first;
+    final gesture = await tester.startGesture(
+      tester.getCenter(catFinder),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(-120, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    // 4. Dispatcher & all sub-screens standalone check at 1280x720 and 1920x1080
+    state.currentUser = AppUser(
+      id: 'u_disp_pc',
+      username: 'disp_pc',
+      password: '123',
+      fullName: 'PC Dispatcher',
+      role: UserRole.dispatcher,
+      permissions: UserPermissions.dispatcherDefaults(),
+    );
+
+    final standaloneScreens = <Widget>[
+      Scaffold(body: DispatcherScreen(state: state)),
+      Scaffold(body: DashboardScreen(state: state, onNavigate: (_) {})),
+      Scaffold(body: PnLScreen(state: state)),
+      Scaffold(body: AnalyticsScreen(state: state)),
+      Scaffold(body: MenuRecipesScreen(state: state)),
+      Scaffold(body: HrScreen(state: state)),
+      Scaffold(body: OperationsScreen(state: state)),
+      Scaffold(body: AdminSettingsScreen(state: state)),
+      Scaffold(body: AdminOrdersScreen(state: state)),
+      const UserGuideScreen(),
+      FingerprintDeviceScreen(state: state),
+    ];
+
+    for (final size in [const Size(1280, 720), const Size(1920, 1080)]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1.0;
+      for (final screen in standaloneScreens) {
+        await tester.pumpWidget(wrapApp(screen));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+    }
   });
 }

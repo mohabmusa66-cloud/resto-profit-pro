@@ -3885,6 +3885,11 @@ class _UserPosScreenState extends State<UserPosScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
           if (perms.canSendToKitchen)
             _actionTile(
               label: isAr ? 'إرسال للتجهيز' : 'Send to Prep',
@@ -3989,7 +3994,11 @@ class _UserPosScreenState extends State<UserPosScreen> {
                 ),
             ],
           ),
-          const Spacer(),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
           if (perms.canCollectCash || _channel != SalesChannel.dineIn)
             _actionTile(
               label: isAr ? 'طرق وملحقات السداد' : 'Pay & Print',

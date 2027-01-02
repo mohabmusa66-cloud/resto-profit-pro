@@ -225,9 +225,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 _infoRow('Email:', 'mohab.musa66@gmail.com'),
                 _infoRow('Phone / WhatsApp:', '+201554430767'),
                 _infoRow('Copyright:', '© 2026–2027 Mohab Musa. All Rights Reserved.'),
-                _infoRow('Version:', 'v2.2.2 (Build 24)'),
-                _infoRow('Last Update:', 'January 1, 2027'),
-                _infoRow('Build Timestamp:', '2027-01-01 20:10 UTC'),
+                _infoRow('Version:', 'v2.2.3 (Build 25)'),
+                _infoRow('Last Update:', 'January 2, 2027'),
+                _infoRow('Build Timestamp:', '2027-01-02 10:21 UTC'),
                 _infoRow('Platform:', 'Android & Windows (Flutter / Material 3)'),
                 const Divider(height: 20),
                 Text(
